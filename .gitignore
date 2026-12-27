@@ -1,0 +1,11 @@
+node_modules/
+release/
+dist/
+*.exe
+*.zip
+settings.json
+*.env
+.env*
+*secret*
+*key*
+.DS_Store

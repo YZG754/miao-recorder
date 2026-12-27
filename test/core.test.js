@@ -1,0 +1,59 @@
+const assert = require('assert');
+const core = require('../src/core');
+let n = 0;
+const eq = (a, b, msg) => { assert.deepStrictEqual(a, b, msg); n++; };
+
+// 区域归一化：任意拖向、钳制、太小取消
+eq(core.normalizeRegion(100, 100, 300, 250, { width: 1920, height: 1080 }), { x: 100, y: 100, width: 200, height: 150 });
+eq(core.normalizeRegion(300, 250, 100, 100, { width: 1920, height: 1080 }), { x: 100, y: 100, width: 200, height: 150 });
+eq(core.normalizeRegion(1900, 1000, 2500, 1400, { width: 1920, height: 1080 }), { x: 1900, y: 1000, width: 20, height: 80 });
+eq(core.normalizeRegion(10, 10, 20, 20, { width: 1920, height: 1080 }), null);
+
+// 输出尺寸
+eq(core.outputSize(1920, 1080, 'original'), { width: 1920, height: 1080 });
+eq(core.outputSize(2560, 1440, '1080p'), { width: 1920, height: 1080 });
+eq(core.outputSize(1920, 1080, '720p'), { width: 1280, height: 720 });
+eq(core.outputSize(801, 601, 'original'), { width: 800, height: 600 });
+
+// 文件名
+eq(core.recordingFileName(new Date(2026, 11, 27, 18, 5, 9), 'mp4'), '喵喵录屏_20261227_180509.mp4');
+
+// MIME 选择：MP4 优先、回退 webm、全不支持
+eq(core.pickMimeType(() => true).ext, 'mp4');
+eq(core.pickMimeType((t) => t.startsWith('video/webm')).ext, 'webm');
+eq(core.pickMimeType(() => false), { mimeType: '', ext: 'webm' });
+eq(core.pickMimeType(() => { throw new Error('x'); }).ext, 'webm');
+
+// 设置清洗
+const s = core.sanitizeSettings({ mode: 'bad', fps: 24, resolution: '4k', shortcut: 'R', autoStart: 0 });
+eq([s.mode, s.fps, s.resolution, s.shortcut, s.autoStart], ['fullscreen', 24, 'original', 'Control+Shift+R', false]);
+eq(core.sanitizeSettings(null).autoStart, true);
+eq(core.sanitizeSettings({ fps: 60 }).fps, 60);
+
+// 快捷键校验
+eq(core.isValidShortcut('Control+Shift+R'), true);
+eq(core.isValidShortcut('Alt+F9'), true);
+eq(core.isValidShortcut('R'), false);
+eq(core.isValidShortcut('Control+Shift'), false);
+eq(core.isValidShortcut(''), false);
+
+// 码率与计时
+eq(core.videoBitrate(1920, 1080, 30), 10000000);
+eq(core.videoBitrate(1920, 1080, 60), 20000000);
+eq(core.formatElapsed(65000), '01:05');
+eq(core.formatElapsed(3661000), '01:01:01');
+
+console.log(`core tests passed: ${n}`);
+
+// 扩展设置
+eq(core.sanitizeSettings({ fps: 999 }).fps, 120);
+eq(core.sanitizeSettings({ fps: 1 }).fps, 5);
+eq(core.sanitizeSettings({ fps: 'abc' }).fps, 30);
+eq(core.outputSize(1920, 1080, '480p'), { width: 852, height: 480 });
+eq(core.outputSize(1920, 1080, 'custom', { width: 1000, height: 1000, keepAspect: true }), { width: 1000, height: 562 });
+eq(core.outputSize(1920, 1080, 'custom', { width: 1000, height: 1000, keepAspect: false }), { width: 1000, height: 1000 });
+eq(core.recordingFileName(new Date(2026,11,27,18,5,9), 'mp4', '录像_{date}_{seq}', 7), '录像_20261227_007.mp4');
+eq(core.recordingFileName(new Date(), 'mp4', 'a/b:c'), 'a_b_c.mp4');
+eq(core.pickMimeType(() => true, 'webm').ext, 'webm');
+eq(core.sanitizeSettings({ highlightColor: 'red' }).highlightColor, '#57b894');
+console.log('extended tests ok');

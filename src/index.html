@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>喵喵录屏 设置</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="assets/icon.png" alt="" class="logo">
+  <div>
+    <h1>喵喵录屏</h1>
+    <p class="sub" id="shortcutHint">托盘常驻，快捷键唤起工具条</p>
+  </div>
+  <span id="version" class="version"></span>
+</header>
+<div id="status" class="status"></div>
+
+<details class="card group" open>
+  <summary>录制</summary>
+  <div class="row"><span>默认录制范围</span>
+    <select id="defaultMode"><option value="last">上次用的</option><option value="fullscreen">全屏</option><option value="window">窗口</option><option value="region">区域</option></select></div>
+  <div class="row"><span>显示器</span><select id="displayId"></select></div>
+  <div class="row"><span>帧率 (fps)</span>
+    <span class="inline"><span class="seg small" id="fpsSeg">
+      <button data-fps="15">15</button><button data-fps="24">24</button><button data-fps="30">30</button><button data-fps="60">60</button>
+    </span><input id="fpsInput" type="number" min="5" max="120" class="num"></span></div>
+  <p class="hint" id="fpsMsg">自定义 5–120，点档位快速选。</p>
+  <div class="row"><span>分辨率</span>
+    <div class="seg small" id="resSeg">
+      <button data-res="original">原画</button><button data-res="1080p">1080p</button><button data-res="720p">720p</button><button data-res="480p">480p</button><button data-res="custom">自定义</button>
+    </div></div>
+  <div class="row" id="customResRow"><span>自定义宽 × 高</span>
+    <span class="inline"><input id="customWidth" type="number" min="160" max="7680" class="num"> × <input id="customHeight" type="number" min="120" max="4320" class="num"></span></div>
+  <div class="row"><span>保持比例缩放</span><label class="switch"><input type="checkbox" id="keepAspect"><i></i></label></div>
+  <div class="row"><span>画质 / 码率</span>
+    <select id="bitrateMode"><option value="auto">自动</option><option value="high">高</option><option value="medium">中</option><option value="low">低（文件小）</option></select></div>
+  <div class="row"><span>显示鼠标指针</span><label class="switch"><input type="checkbox" id="showCursor"><i></i></label></div>
+  <div class="row"><span>鼠标高亮圈</span><label class="switch"><input type="checkbox" id="clickHighlight"><i></i></label></div>
+  <div class="row"><span>高亮圈颜色 / 大小</span>
+    <span class="inline"><input id="highlightColor" type="color"><input id="highlightSize" type="range" min="10" max="80" class="range"></span></div>
+  <div class="row"><span>录制倒计时（秒）</span><input id="countdownSec" type="number" min="0" max="10" class="num"></div>
+  <div class="row"><span>录制时隐藏桌面图标</span><label class="switch"><input type="checkbox" id="hideDesktopIcons"><i></i></label></div>
+  <div class="row"><span>自动停止：录满（分钟，0=关）</span><input id="autoStopMinutes" type="number" min="0" max="1440" class="num"></div>
+  <div class="row"><span>自动停止：文件达（MB，0=关）</span><input id="autoStopMB" type="number" min="0" max="102400" class="num"></div>
+  <div class="row"><span>分段录制：每（分钟，0=关）</span><input id="segmentMinutes" type="number" min="0" max="240" class="num"></div>
+  <div class="row"><span>暂停计入时长显示</span><label class="switch"><input type="checkbox" id="pauseCountsInTimer"><i></i></label></div>
+</details>
+
+<details class="card group" open>
+  <summary>声音</summary>
+  <div class="row"><span>预设</span>
+    <select id="audioPreset"><option value="custom">自定义</option><option value="systemOnly">只录系统声</option><option value="micOnly">只录麦克风</option><option value="both">都录</option><option value="none">都不录</option></select></div>
+  <div class="row"><span>系统声音</span><label class="switch"><input type="checkbox" id="systemAudio"><i></i></label></div>
+  <div class="row"><span>系统声音音量</span><span class="inline"><input id="systemVolume" type="range" min="0" max="150" class="range"><b id="systemVolumeVal" class="val"></b></span></div>
+  <div class="row"><span>麦克风</span><label class="switch"><input type="checkbox" id="microphone"><i></i></label></div>
+  <div class="row"><span>麦克风音量</span><span class="inline"><input id="micVolume" type="range" min="0" max="150" class="range"><b id="micVolumeVal" class="val"></b></span></div>
+  <div class="row"><span>麦克风设备</span>
+    <span class="inline"><select id="micDeviceId" class="wide"></select><button id="micRefresh" class="mini">检测</button></span></div>
+  <div class="row"><span>麦克风降噪</span><label class="switch"><input type="checkbox" id="noiseSuppression"><i></i></label></div>
+</details>
+
+<details class="card group" open>
+  <summary>文件</summary>
+  <div class="row"><span>保存文件夹</span><button id="openDir" class="mini">打开文件夹</button></div>
+  <div class="dir-row"><input id="saveDir" type="text" readonly><button id="chooseDir" class="mini">浏览…</button></div>
+  <p class="hint" id="dirMsg">默认「视频\喵喵录屏」。选任意路径，路径失效会明确报错、不会偷偷存别处。</p>
+  <div class="row"><span>格式</span>
+    <select id="format"><option value="auto">自动（MP4 优先）</option><option value="mp4">MP4</option><option value="webm">WebM</option></select></div>
+  <div class="row"><span>文件名模板</span><input id="fileNameTemplate" type="text" class="text"></div>
+  <p class="hint">变量：{datetime} 日期时间、{date}、{time}、{seq} 序号。</p>
+  <div class="row"><span>录完弹窗</span><label class="switch"><input type="checkbox" id="showDoneDialog"><i></i></label></div>
+  <div class="row"><span>录完自动打开文件夹</span><label class="switch"><input type="checkbox" id="autoOpenFolder"><i></i></label></div>
+  <div class="row"><span>保存后复制文件路径</span><label class="switch"><input type="checkbox" id="copyPathAfterSave"><i></i></label></div>
+</details>
+
+<details class="card group">
+  <summary>快捷键</summary>
+  <div class="row"><span>唤起工具条 / 停止</span><button class="mini mono sc" data-key="shortcut"></button></div>
+  <div class="row"><span>暂停 / 继续</span><button class="mini mono sc" data-key="pauseShortcut"></button></div>
+  <div class="row"><span>区域录制直达</span><button class="mini mono sc" data-key="regionShortcut"></button></div>
+  <div class="row"><span>全屏录制直达</span><button class="mini mono sc" data-key="fullscreenShortcut"></button></div>
+  <div class="row"><span>截图一张</span><button class="mini mono sc" data-key="screenshotShortcut"></button></div>
+  <div class="row"><span>打开录像文件夹</span><button class="mini mono sc" data-key="folderShortcut"></button></div>
+  <p class="hint" id="shortcutMsg">点按钮后按下新组合键（需含 Ctrl/Alt/Shift），冲突会明确提示。</p>
+</details>
+
+<details class="card group">
+  <summary>通用</summary>
+  <div class="row"><span>语言</span><select id="language"><option value="auto">跟随系统</option><option value="zh-CN">简体中文</option><option value="en-US">English</option></select></div>
+  <div class="row"><span>开机自启</span><label class="switch"><input type="checkbox" id="autoStart"><i></i></label></div>
+  <div class="row"><span>界面深浅色</span>
+    <select id="theme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
+  <div class="row"><span>显示托盘图标</span><label class="switch"><input type="checkbox" id="showTrayIcon"><i></i></label></div>
+  <div class="row"><span>录制时任务栏提醒</span><label class="switch"><input type="checkbox" id="taskbarFlash"><i></i></label></div>
+  <p class="hint">改完即时生效，不用重启。悬浮条已开启内容保护，不进录制画面。</p>
+</details>
+
+<script src="core.js"></script><script src="i18n.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

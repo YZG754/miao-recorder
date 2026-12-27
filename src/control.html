@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>录制中</title>
+<style>
+:root{--bg:rgba(249,249,249,.9);--text:#1b1b1b;--border:rgba(0,0,0,.08);--hover:rgba(0,0,0,.06);--red:#e5484d;--mint:#3d9a78}
+@media (prefers-color-scheme:dark){:root{--bg:rgba(43,43,43,.92);--text:#f3f3f3;--border:rgba(255,255,255,.1);--hover:rgba(255,255,255,.08)}}
+*{box-sizing:border-box;margin:0;padding:0;font-family:"Segoe UI Variable Text","Microsoft YaHei UI",sans-serif}
+body{background:transparent;overflow:hidden;user-select:none;color:var(--text)}
+.bar{margin:5px;height:38px;background:var(--bg);backdrop-filter:blur(24px) saturate(1.4);border:1px solid var(--border);border-radius:11px;box-shadow:0 8px 24px rgba(0,0,0,.22);display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;-webkit-app-region:drag}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--red);animation:pulse 1.2s infinite}
+.dot.paused{animation:none;background:#e8a13a}
+@keyframes pulse{50%{opacity:.35}}
+#time{font-family:Consolas,monospace;font-size:14px;min-width:52px}
+button{border:0;background:transparent;color:var(--text);border-radius:8px;cursor:pointer;font-size:13px;padding:7px 10px;-webkit-app-region:no-drag}
+button:hover{background:var(--hover)}
+#stopBtn{background:var(--red);color:#fff;font-weight:600;padding:7px 16px}
+#stopBtn:hover{filter:brightness(1.08)}
+</style></head>
+<body>
+<div class="bar">
+  <span class="dot" id="dot"></span><span id="time">00:00</span>
+  <button id="pauseBtn">暂停</button>
+  <button id="stopBtn">■ 停止</button>
+</div>
+<script src="i18n.js"></script><script>
+window.api.getSettings().then(d=>I18N.applyI18n(d.lang));
+const $=(s)=>document.querySelector(s);
+function fmt(ms){const s=Math.floor(ms/1000),p=(n)=>String(n).padStart(2,'0');const h=Math.floor(s/3600);return (h?p(h)+':':'')+p(Math.floor(s%3600/60))+':'+p(s%60);}
+window.api.on('rec-state',({paused,elapsed})=>{
+  $('#time').textContent=fmt(elapsed);
+  $('#dot').classList.toggle('paused',!!paused);
+  $('#pauseBtn').textContent=paused?'继续':'暂停';
+});
+$('#pauseBtn').onclick=()=>window.api.controlAction('pause');
+$('#stopBtn').onclick=()=>window.api.controlAction('stop');
+</script>
+</body></html>

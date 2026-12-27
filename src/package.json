@@ -1,0 +1,26 @@
+{
+  "author": "YZG754",
+  "description": "喵喵录屏 - 简易 Windows 录屏工具",
+  "main": "main.js",
+  "name": "miao-recorder",
+  "version": "1.0.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bilibili-YZG/miao-recorder.git"
+  },
+  "homepage": "https://github.com/bilibili-YZG/miao-recorder",
+  "bugs": {
+    "url": "https://github.com/bilibili-YZG/miao-recorder/issues"
+  },
+  "keywords": [
+    "screen-recorder",
+    "electron",
+    "windows",
+    "录屏"
+  ],
+  "scripts": {
+    "start": "electron .",
+    "test": "node ../test/core.test.js"
+  }
+}

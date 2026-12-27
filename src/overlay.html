@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>框选区域</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:"Microsoft YaHei UI",sans-serif}
+html,body{width:100%;height:100%;overflow:hidden;background:rgba(0,0,0,.28);cursor:crosshair;user-select:none}
+#box{position:absolute;border:2px solid #57b894;background:rgba(87,184,148,.12);display:none}
+#size{position:absolute;background:rgba(20,30,26,.88);color:#dff3ea;font-size:13px;padding:4px 10px;border-radius:7px;display:none;pointer-events:none}
+#tip{position:absolute;top:22px;left:50%;transform:translateX(-50%);background:rgba(20,30,26,.88);color:#fff;font-size:14px;padding:8px 18px;border-radius:99px;pointer-events:none}
+</style></head>
+<body>
+<div id="tip">拖框选择录制区域，Esc 取消</div>
+<div id="box"></div><div id="size"></div>
+<script src="core.js"></script><script src="i18n.js"></script>
+<script>
+window.api.getSettings().then(d=>I18N.applyI18n(d.lang));
+let start=null, bounds={width:innerWidth,height:innerHeight};
+const box=document.querySelector('#box'), size=document.querySelector('#size');
+window.api.on('overlay-init',({width,height})=>{bounds={width,height};});
+addEventListener('mousedown',(e)=>{start={x:e.clientX,y:e.clientY};box.style.display='block';size.style.display='block';});
+addEventListener('mousemove',(e)=>{
+  if(!start)return;
+  const r=RecCore.normalizeRegion(start.x,start.y,e.clientX,e.clientY,bounds);
+  const x=Math.min(start.x,e.clientX),y=Math.min(start.y,e.clientY);
+  box.style.left=x+'px';box.style.top=y+'px';
+  box.style.width=Math.abs(e.clientX-start.x)+'px';box.style.height=Math.abs(e.clientY-start.y)+'px';
+  size.textContent=r?`${r.width} × ${r.height}`:'太小了';
+  size.style.left=(x+8)+'px';size.style.top=Math.max(8,y-34)+'px';
+});
+addEventListener('mouseup',(e)=>{
+  if(!start)return;
+  const r=RecCore.normalizeRegion(start.x,start.y,e.clientX,e.clientY,bounds);
+  start=null;
+  window.api.overlayDone(r);
+});
+addEventListener('keydown',(e)=>{if(e.key==='Escape')window.api.overlayDone(null);});
+addEventListener('contextmenu',(e)=>{e.preventDefault();window.api.overlayDone(null);});
+</script>
+</body></html>

@@ -1,0 +1,368 @@
+const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, screen, globalShortcut, dialog, shell, nativeImage, nativeTheme, clipboard } = require('electron');
+const { execFile } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const core = require('./core');
+const I18N = require('./i18n');
+function lang() { return I18N.resolveLang(settings.language, app.getLocale()); }
+function T(zh) { return I18N.t(lang(), zh); }
+
+const APP_NAME = '喵喵录屏';
+let settingsWin = null, toolbarWin = null, overlayWin = null, controlWin = null, recorderWin = null, tray = null;
+let settings = core.sanitizeSettings(null);
+let recording = false, paused = false, recordStartedAt = 0, pausedTotal = 0, pauseBegan = 0;
+let regionResolve = null, tickTimer = null, cursorTimer = null;
+
+const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() {
+  try { settings = core.sanitizeSettings(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))); }
+  catch (e) { settings = core.sanitizeSettings(null); }
+  return settings;
+}
+function saveSettings() {
+  const p = settingsPath();
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const tmp = p + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(settings, null, 2), 'utf8');
+  fs.renameSync(tmp, p);
+}
+function defaultSaveDir() { return settings.saveDir || path.join(app.getPath('videos'), APP_NAME); }
+function iconPath(name) { return path.join(__dirname, 'assets', name); }
+function applyAutoStart() {
+  if (!app.isPackaged) return;
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!settings.autoStart, path: process.execPath, args: ['--tray'] });
+  } catch (e) { /* 失败不阻断 */ }
+}
+
+function baseOpts(extra) {
+  return Object.assign({
+    icon: iconPath('icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  }, extra);
+}
+function createRecorderWindow() {
+  if (recorderWin && !recorderWin.isDestroyed()) return recorderWin;
+  recorderWin = new BrowserWindow(baseOpts({ show: false, width: 320, height: 240 }));
+  recorderWin.loadFile(path.join(__dirname, 'recorder.html'));
+  recorderWin.on('closed', () => { recorderWin = null; });
+  return recorderWin;
+}
+function showToolbar() {
+  if (recording) { if (controlWin && !controlWin.isDestroyed()) controlWin.show(); return; }
+  if (toolbarWin && !toolbarWin.isDestroyed()) { toolbarWin.show(); toolbarWin.focus(); toolbarWin.webContents.send('toolbar-show'); return; }
+  const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  toolbarWin = new BrowserWindow(baseOpts({
+    width: 560, height: 94,
+    x: Math.round(disp.workArea.x + (disp.workArea.width - 560) / 2), y: disp.workArea.y + 14,
+    frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false,
+  }));
+  toolbarWin.setAlwaysOnTop(true, 'screen-saver');
+  try { toolbarWin.setContentProtection(true); } catch (e) {}
+  toolbarWin.loadFile(path.join(__dirname, 'toolbar.html'));
+  toolbarWin.on('blur', () => { if (toolbarWin && !toolbarWin.isDestroyed() && !toolbarWin.__pinned) toolbarWin.hide(); });
+  toolbarWin.on('closed', () => { toolbarWin = null; });
+}
+function hideToolbar() { if (toolbarWin && !toolbarWin.isDestroyed()) toolbarWin.hide(); }
+function showSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
+  settingsWin = new BrowserWindow(baseOpts({
+    width: 430, height: 560, minWidth: 380, minHeight: 480, title: APP_NAME + ' 设置',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#202826' : '#f3f3f3',
+  }));
+  settingsWin.setMenuBarVisibility(false);
+  settingsWin.loadFile(path.join(__dirname, 'index.html'));
+  settingsWin.on('closed', () => { settingsWin = null; });
+}
+function createControlWindow() {
+  if (controlWin && !controlWin.isDestroyed()) { controlWin.show(); return controlWin; }
+  const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  controlWin = new BrowserWindow(baseOpts({
+    width: 252, height: 60,
+    x: Math.round(disp.workArea.x + (disp.workArea.width - 252) / 2), y: disp.workArea.y + 14,
+    frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: !settings.taskbarFlash, hasShadow: false,
+  }));
+  controlWin.setAlwaysOnTop(true, 'screen-saver');
+  try { controlWin.setContentProtection(true); } catch (e) {}
+  controlWin.loadFile(path.join(__dirname, 'control.html'));
+  controlWin.on('closed', () => { controlWin = null; });
+  return controlWin;
+}
+function trayImage(rec) {
+  const img = nativeImage.createFromPath(iconPath(rec ? 'tray-rec.png' : 'tray.png'));
+  return img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16 });
+}
+function elapsedMs() {
+  if (!recording) return 0;
+  if (settings.pauseCountsInTimer) return Date.now() - recordStartedAt;
+  return Date.now() - recordStartedAt - pausedTotal - (paused ? Date.now() - pauseBegan : 0);
+}
+function updateTray() {
+  if (!tray) return;
+  tray.setImage(trayImage(recording));
+  tray.setToolTip(APP_NAME + (recording ? (paused ? '（已暂停 ' : '（录制中 ') + core.formatElapsed(elapsedMs()) + '）' : '（' + settings.shortcut.replace('Control', 'Ctrl') + ' 唤起）'));
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: recording ? '停止录制' : '开始录制', click: () => (recording ? stopRecording() : showToolbar()) },
+    { label: T('录制设置'), click: () => showSettings() },
+    { label: T('打开录像文件夹'), click: () => { try { shell.openPath(ensureSaveDir()); } catch(e) { dialog.showMessageBox({type:'error',title:APP_NAME,message:T('录像文件夹不可用'),detail:e.message,buttons:[T('知道了')]}); } } },
+    { label: T('截图一张'), click: () => takeScreenshot() },
+    { type: 'separator' },
+    { label: T('开机自启'), type: 'checkbox', checked: !!settings.autoStart, click: (item) => {
+        settings.autoStart = item.checked; saveSettings(); applyAutoStart(); updateTray();
+        if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send('settings-changed', settings);
+      } },
+    { type: 'separator' },
+    { label: T('退出'), click: () => { if (recording) stopRecording(); setTimeout(() => app.quit(), recording ? 600 : 0); } },
+  ]));
+}
+function createTray() {
+  tray = new Tray(trayImage(false));
+  tray.on('click', () => (recording ? createControlWindow() : showToolbar()));
+  updateTray();
+}
+function startTicking() {
+  stopTicking();
+  tickTimer = setInterval(() => {
+    updateTray();
+    const payload = { recording, paused, elapsed: elapsedMs() };
+    for (const w of [controlWin, settingsWin]) if (w && !w.isDestroyed()) w.webContents.send('rec-state', payload);
+  }, 500);
+}
+function stopTicking() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
+function stopRecording() {
+  const w = createRecorderWindow();
+  w.webContents.send('request-stop', {});
+}
+function registerShortcut() {
+  globalShortcut.unregisterAll();
+  const actions = {
+    shortcut: () => (recording ? stopRecording() : showToolbar()),
+    pauseShortcut: () => { if (recording && recorderWin && !recorderWin.isDestroyed()) recorderWin.webContents.send('request-pause', {}); },
+    screenshotShortcut: () => takeScreenshot(),
+    regionShortcut: async () => { if (!recording) { const picked = await pickRegion(); if (picked) startWithCountdown({ mode: 'region', regionPick: picked }); } },
+    fullscreenShortcut: () => { if (!recording) startWithCountdown({ mode: 'fullscreen' }); },
+    folderShortcut: () => { const v = validateSaveDir(defaultSaveDir()); if (v.ok) shell.openPath(defaultSaveDir()); else dialog.showMessageBox({type:'error',title:APP_NAME,message:T('录像文件夹不可用'),detail:v.error,buttons:[T('知道了')]}); },
+  };
+  const results = {};
+  for (const k of core.SHORTCUT_KEYS) {
+    try { results[k] = globalShortcut.register(settings[k], actions[k]); } catch (e) { results[k] = false; }
+  }
+  return results;
+}
+function validateSaveDir(dir) {
+  try {
+    if (!fs.existsSync(dir)) return { ok: false, error: '路径不存在：' + dir + '。请在设置里重新选择保存文件夹。' };
+    if (!fs.statSync(dir).isDirectory()) return { ok: false, error: '路径不是文件夹：' + dir };
+    const probe = path.join(dir, '.miao-write-test-' + process.pid);
+    fs.writeFileSync(probe, 'ok'); fs.unlinkSync(probe);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: '保存文件夹无写入权限：' + dir + '（' + e.message + '）。请换一个文件夹。' };
+  }
+}
+function ensureSaveDir() {
+  const dir = defaultSaveDir();
+  if (!settings.saveDir) fs.mkdirSync(dir, { recursive: true });
+  const v = validateSaveDir(dir);
+  if (!v.ok) throw new Error(v.error);
+  return dir;
+}
+async function takeScreenshot() {
+  try {
+    const dir = ensureSaveDir();
+    const disp = settings.displayId ? screen.getAllDisplays().find(d=>String(d.id)===String(settings.displayId)) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const target = disp || screen.getPrimaryDisplay();
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(target.bounds.width*target.scaleFactor), height: Math.round(target.bounds.height*target.scaleFactor) } });
+    const src = sources.find(x=>String(x.display_id)===String(target.id)) || sources[0];
+    if (!src || src.thumbnail.isEmpty()) throw new Error('截图采集为空');
+    const file = path.join(dir, core.recordingFileName(new Date(), 'png', '喵喵截图_{datetime}'));
+    fs.writeFileSync(file, src.thumbnail.toPNG());
+    clipboard.writeImage(src.thumbnail);
+    if (settings.copyPathAfterSave) clipboard.writeText(file);
+    dialog.showMessageBox({ type:'info', title:APP_NAME, message:T('截图已保存（图片已复制到剪贴板）'), detail:file, buttons:[T('打开文件夹'),T('关闭')] }).then(({response})=>{ if(response===0) shell.showItemInFolder(file); });
+  } catch (e) {
+    dialog.showMessageBox({ type:'error', title:APP_NAME, message:T('截图失败'), detail:e.message, buttons:[T('知道了')] });
+  }
+}
+let countdownWin = null;
+function startWithCountdown(config) {
+  hideToolbar();
+  const sec = settings.countdownSec || 0;
+  const begin = () => {
+    const w = createRecorderWindow();
+    const send = () => w.webContents.send('do-start', Object.assign({}, config, { settings }));
+    if (w.webContents.isLoading()) w.webContents.once('did-finish-load', send); else send();
+  };
+  if (!sec) { begin(); return; }
+  const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  countdownWin = new BrowserWindow(baseOpts({ width:120, height:120, x:Math.round(disp.workArea.x+(disp.workArea.width-120)/2), y:Math.round(disp.workArea.y+(disp.workArea.height-120)/2), frame:false, transparent:true, alwaysOnTop:true, resizable:false, skipTaskbar:true, hasShadow:false }));
+  countdownWin.setAlwaysOnTop(true,'screen-saver');
+  try { countdownWin.setContentProtection(true); } catch(e) {}
+  countdownWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="margin:0;display:grid;place-items:center;height:100vh;background:rgba(30,40,36,.85);border-radius:24px;color:#fff;font:700 56px Microsoft YaHei UI" id=n>' + sec + '</body>'));
+  let left = sec;
+  const timer = setInterval(() => {
+    left--;
+    if (countdownWin && !countdownWin.isDestroyed()) countdownWin.webContents.executeJavaScript('document.getElementById("n").textContent=' + JSON.stringify(String(Math.max(left,0))));
+    if (left <= 0) { clearInterval(timer); if (countdownWin && !countdownWin.isDestroyed()) countdownWin.close(); countdownWin=null; begin(); }
+  }, 1000);
+}
+let iconsHidden = false;
+function setDesktopIcons(hidden) {
+  if (process.platform !== 'win32') return;
+  execFile('reg.exe', ['add','HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced','/v','HideIcons','/t','REG_DWORD','/d',hidden?'1':'0','/f'], () => {});
+  iconsHidden = hidden;
+}
+function applyThemeAndTray() {
+  nativeTheme.themeSource = settings.theme || 'system';
+  if (settings.showTrayIcon && !tray) createTray();
+  if (!settings.showTrayIcon && tray) { tray.destroy(); tray = null; }
+  updateTray();
+}
+function pickRegion() {
+  return new Promise((resolve) => {
+    if (overlayWin && !overlayWin.isDestroyed()) { resolve(null); return; }
+    regionResolve = resolve;
+    const disp = (settings.displayId && screen.getAllDisplays().find(d=>String(d.id)===String(settings.displayId))) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    overlayWin = new BrowserWindow(baseOpts({
+      x: disp.bounds.x, y: disp.bounds.y, width: disp.bounds.width, height: disp.bounds.height,
+      frame: false, transparent: true, alwaysOnTop: true, resizable: false, movable: false,
+      skipTaskbar: true, hasShadow: false, fullscreenable: false,
+    }));
+    overlayWin.setAlwaysOnTop(true, 'screen-saver');
+    overlayWin.loadFile(path.join(__dirname, 'overlay.html'));
+    overlayWin.webContents.once('did-finish-load', () => {
+      overlayWin.webContents.send('overlay-init', { width: disp.bounds.width, height: disp.bounds.height });
+    });
+    overlayWin.on('closed', () => {
+      overlayWin = null;
+      if (regionResolve) { const r = regionResolve; regionResolve = null; r(null); }
+    });
+    overlayWin.focus();
+  });
+}
+
+ipcMain.handle('get-settings', () => ({ settings, defaultSaveDir: path.join(app.getPath('videos'), APP_NAME), version: app.getVersion(), recording, lang: lang() }));
+ipcMain.handle('set-settings', (_e, patch) => {
+  if (patch && typeof patch.saveDir === 'string' && patch.saveDir) {
+    const v = validateSaveDir(patch.saveDir);
+    if (!v.ok) return { settings, shortcutOk: true, shortcutResults: {}, error: v.error };
+  }
+  const prev = Object.assign({}, settings);
+  settings = core.sanitizeSettings(Object.assign({}, settings, patch));
+  saveSettings(); applyAutoStart(); applyThemeAndTray();
+  let shortcutResults = {};
+  if (core.SHORTCUT_KEYS.some(k => settings[k] !== prev[k])) shortcutResults = registerShortcut();
+  const shortcutOk = Object.values(shortcutResults).every(Boolean);
+  return { settings, shortcutOk, shortcutResults };
+});
+ipcMain.handle('list-displays', () => screen.getAllDisplays().map((d,i)=>({ id:String(d.id), label:(lang()==='en-US'?'Display ':'显示器 ')+(i+1)+'（'+d.bounds.width+'×'+d.bounds.height+(d.id===screen.getPrimaryDisplay().id?(lang()==='en-US'?', primary':'，主屏'):'')+'）' })));
+ipcMain.handle('list-sources', async () => {
+  const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 320, height: 200 } });
+  const displays = screen.getAllDisplays();
+  return sources.map((s) => {
+    const disp = displays.find((d) => String(d.id) === String(s.display_id));
+    return {
+      id: s.id, name: s.name, displayId: s.display_id || '', isScreen: s.id.startsWith('screen:'),
+      thumbnail: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : '',
+      bounds: disp ? disp.bounds : null, scaleFactor: disp ? disp.scaleFactor : 1,
+    };
+  });
+});
+ipcMain.handle('pick-region', async () => {
+  const disp = (settings.displayId && screen.getAllDisplays().find(d=>String(d.id)===String(settings.displayId))) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  hideToolbar();
+  const picked = await pickRegion();
+  if (!picked) return null;
+  return { displayId: String(disp.id), bounds: disp.bounds, scaleFactor: disp.scaleFactor, region: picked };
+});
+ipcMain.on('overlay-done', (_e, region) => {
+  const r = regionResolve; regionResolve = null;
+  if (overlayWin && !overlayWin.isDestroyed()) overlayWin.close();
+  if (r) r(region || null);
+});
+ipcMain.handle('choose-save-dir', async () => {
+  const res = await dialog.showOpenDialog(settingsWin, { properties: ['openDirectory', 'createDirectory'], defaultPath: defaultSaveDir() });
+  return res.canceled || !res.filePaths.length ? null : res.filePaths[0];
+});
+ipcMain.handle('save-recording', async (_e, { buffer, ext }) => {
+  const dir = ensureSaveDir(); // 自定义路径失效时抛错，不静默存别处
+  const seq = fs.readdirSync(dir).length + 1;
+  let file = path.join(dir, core.recordingFileName(new Date(), ext === 'mp4' ? 'mp4' : 'webm', settings.fileNameTemplate, seq));
+  let n = 1;
+  while (fs.existsSync(file)) file = file.replace(/(\.\w+)$/, ` (${n++})$1`);
+  fs.writeFileSync(file, Buffer.from(buffer));
+  return file;
+});
+ipcMain.on('start-recording', (_e, config) => startWithCountdown(config));
+ipcMain.on('toolbar-resize', (_e, height) => {
+  if (toolbarWin && !toolbarWin.isDestroyed()) {
+    toolbarWin.__pinned = height > 94;
+    const b = toolbarWin.getBounds();
+    toolbarWin.setBounds({ x: b.x, y: b.y, width: 560, height: Math.max(94, Math.min(460, height)) });
+  }
+});
+ipcMain.on('toolbar-hide', () => hideToolbar());
+ipcMain.on('open-settings', () => { hideToolbar(); showSettings(); });
+ipcMain.on('rec-started', () => {
+  recording = true; paused = false; recordStartedAt = Date.now(); pausedTotal = 0;
+  hideToolbar(); createControlWindow(); startTicking(); updateTray();
+  if (settings.hideDesktopIcons) setDesktopIcons(true);
+  if (settings.taskbarFlash && controlWin) controlWin.flashFrame(true);
+  if (cursorTimer) clearInterval(cursorTimer);
+  cursorTimer = setInterval(() => {
+    if (recorderWin && !recorderWin.isDestroyed()) recorderWin.webContents.send('cursor-pos', screen.getCursorScreenPoint());
+  }, 50);
+});
+ipcMain.on('rec-paused', (_e, isPaused) => {
+  if (isPaused && !paused) { paused = true; pauseBegan = Date.now(); }
+  if (!isPaused && paused) { paused = false; pausedTotal += Date.now() - pauseBegan; }
+  updateTray();
+});
+ipcMain.on('rec-error', async (_e, message) => {
+  recording = false; paused = false; stopTicking(); updateTray(); if (iconsHidden) setDesktopIcons(false);
+  if (controlWin && !controlWin.isDestroyed()) controlWin.close();
+  await dialog.showMessageBox({ type: 'error', title: APP_NAME, message: T('录制没能开始'), detail: String(message || '未知错误'), buttons: [T('知道了')] });
+  showToolbar();
+});
+ipcMain.on('rec-stopped', async (_e, filePath) => {
+  recording = false; paused = false; stopTicking(); if (iconsHidden) setDesktopIcons(false);
+  if (cursorTimer) clearInterval(cursorTimer); cursorTimer = null;
+  if (controlWin && !controlWin.isDestroyed()) controlWin.close();
+  updateTray();
+  if (filePath) {
+    if (settings.copyPathAfterSave) clipboard.writeText(filePath);
+    if (settings.autoOpenFolder) { shell.showItemInFolder(filePath); return; }
+    if (!settings.showDoneDialog) return;
+    const { response } = await dialog.showMessageBox({
+      type: 'info', title: APP_NAME, message: T('录制完成喵~'), detail: filePath,
+      buttons: [T('打开文件'), T('打开文件夹'), T('再录一个'), T('关闭')], defaultId: 0, cancelId: 3,
+    });
+    if (response === 0) shell.openPath(filePath);
+    else if (response === 1) shell.showItemInFolder(filePath);
+    else if (response === 2) showToolbar();
+  }
+});
+ipcMain.on('control-action', (_e, action) => {
+  if (!recorderWin || recorderWin.isDestroyed()) return;
+  if (action === 'stop') recorderWin.webContents.send('request-stop', {});
+  if (action === 'pause') recorderWin.webContents.send('request-pause', {});
+});
+ipcMain.on('open-save-dir', () => { try { shell.openPath(ensureSaveDir()); } catch(e) { dialog.showMessageBox({type:'error',title:APP_NAME,message:T('录像文件夹不可用'),detail:e.message,buttons:[T('知道了')]}); } });
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on('second-instance', () => showToolbar());
+  app.whenReady().then(() => {
+    loadSettings(); applyAutoStart();
+    createRecorderWindow();
+    nativeTheme.themeSource = settings.theme || 'system';
+    if (settings.showTrayIcon) createTray();
+    const results = registerShortcut();
+    if (!process.argv.includes('--tray')) showToolbar();
+    const failed = core.SHORTCUT_KEYS.filter(k => !results[k]);
+    if (failed.length) dialog.showMessageBox({ type: 'warning', title: APP_NAME, message: T('部分快捷键注册失败'), detail: failed.map(k=>settings[k]).join('、') + ' 可能被别的软件占用，去托盘「录制设置」里换一个。', buttons: [T('知道了')] });
+  });
+  app.on('window-all-closed', () => { /* 托盘常驻 */ });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
+}

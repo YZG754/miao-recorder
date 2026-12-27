@@ -1,34 +1,38 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>录制中</title>
+<link rel="stylesheet" href="theme.css">
 <style>
-:root{--bg:rgba(249,249,249,.9);--text:#1b1b1b;--border:rgba(0,0,0,.08);--hover:rgba(0,0,0,.06);--red:#e5484d;--mint:#3d9a78}
-@media (prefers-color-scheme:dark){:root{--bg:rgba(43,43,43,.92);--text:#f3f3f3;--border:rgba(255,255,255,.1);--hover:rgba(255,255,255,.08)}}
-*{box-sizing:border-box;margin:0;padding:0;font-family:"Segoe UI Variable Text","Microsoft YaHei UI",sans-serif}
-body{background:transparent;overflow:hidden;user-select:none;color:var(--text)}
-.bar{margin:5px;height:38px;background:var(--bg);backdrop-filter:blur(24px) saturate(1.4);border:1px solid var(--border);border-radius:11px;box-shadow:0 8px 24px rgba(0,0,0,.22);display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;-webkit-app-region:drag}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--red);animation:pulse 1.2s infinite}
-.dot.paused{animation:none;background:#e8a13a}
-@keyframes pulse{50%{opacity:.35}}
-#time{font-family:Consolas,monospace;font-size:14px;min-width:52px}
-button{border:0;background:transparent;color:var(--text);border-radius:8px;cursor:pointer;font-size:13px;padding:7px 10px;-webkit-app-region:no-drag}
+body{background:transparent;overflow:hidden}
+.bar{margin:6px;height:48px;background:var(--surface);border:1px solid var(--border);border-radius:99px;box-shadow:0 3px 8px rgba(0,0,0,.22);display:flex;align-items:center;gap:6px;padding:0 6px 0 16px;-webkit-app-region:drag;animation:drop .4s var(--spring)}
+@keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.92)}}
+.dot{width:10px;height:10px;flex:none;border-radius:50%;background:var(--red);animation:pulse 1.4s ease-out infinite}
+.dot.paused{animation:none;background:var(--amber)}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(229,72,77,.6)}to{box-shadow:0 0 0 7px rgba(229,72,77,0)}}
+#time{font-family:Consolas,monospace;font-size:15px;font-variant-numeric:tabular-nums;flex:1;padding-left:4px;transition:opacity .2s}
+.paused~#time{opacity:.5}
+button{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;-webkit-app-region:no-drag}
 button:hover{background:var(--hover)}
-#stopBtn{background:var(--red);color:#fff;font-weight:600;padding:7px 16px}
-#stopBtn:hover{filter:brightness(1.08)}
+svg{width:16px;height:16px;fill:currentColor}
+#stopBtn{background:var(--red);color:#fff}
+#stopBtn:hover{filter:brightness(1.1)}
+.play,.is-paused .pause{display:none}
+.is-paused .play{display:block}
 </style></head>
 <body>
 <div class="bar">
   <span class="dot" id="dot"></span><span id="time">00:00</span>
-  <button id="pauseBtn">暂停</button>
-  <button id="stopBtn">■ 停止</button>
+  <button id="pauseBtn" title="暂停"><svg class="pause" viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg><svg class="play" viewBox="0 0 16 16"><path d="M4 2.5l9 5.5-9 5.5z"/></svg></button>
+  <button id="stopBtn" title="停止录制"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2"/></svg></button>
 </div>
-<script src="i18n.js"></script><script>
-window.api.getSettings().then(d=>I18N.applyI18n(d.lang));
+<script src="core.js"></script><script src="i18n.js"></script><script>
 const $=(s)=>document.querySelector(s);
-function fmt(ms){const s=Math.floor(ms/1000),p=(n)=>String(n).padStart(2,'0');const h=Math.floor(s/3600);return (h?p(h)+':':'')+p(Math.floor(s%3600/60))+':'+p(s%60);}
+let lang='zh-CN';
+window.api.getSettings().then(d=>{lang=d.lang;I18N.applyI18n(lang);});
 window.api.on('rec-state',({paused,elapsed})=>{
-  $('#time').textContent=fmt(elapsed);
+  $('#time').textContent=RecCore.formatElapsed(elapsed);
   $('#dot').classList.toggle('paused',!!paused);
-  $('#pauseBtn').textContent=paused?'继续':'暂停';
+  $('#pauseBtn').classList.toggle('is-paused',!!paused);
+  $('#pauseBtn').title=I18N.t(lang,paused?'继续':'暂停');
 });
 $('#pauseBtn').onclick=()=>window.api.controlAction('pause');
 $('#stopBtn').onclick=()=>window.api.controlAction('stop');

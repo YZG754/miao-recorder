@@ -25,7 +25,7 @@ The toolbar and floating bar call Electron `setContentProtection(true)` (Windows
 
 ## Install
 
-Run `MiaoRecorder-Setup-1.0.1.exe`: custom path, shortcuts, in-place upgrade keeps settings, uninstall removes the startup entry (settings stay in `%APPDATA%\miao-recorder`).
+Run `MiaoRecorder-Setup-1.0.2.exe`: custom path, shortcuts, in-place upgrade keeps settings, uninstall removes the startup entry (settings stay in `%APPDATA%\miao-recorder`).
 
 Not code-signed: SmartScreen may warn — click "More info → Run anyway". A portable zip is also provided.
 

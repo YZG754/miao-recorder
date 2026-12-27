@@ -75,3 +75,7 @@ eq(mainSrc.includes("on('blur'"), false); // 工具条不失焦关闭
 eq(mainSrc.includes('toggleToolbar'), true);
 eq(mainSrc.includes('ClipboardItem'), true);
 console.log('v1.0.1 regression tests ok');
+
+// 快捷键按键名：Electron accelerator 格式
+eq(['KeyR', 'Digit1', 'F9', 'ArrowUp', 'Numpad3', 'Space', 'ShiftLeft'].map(core.acceleratorKey), ['R', '1', 'F9', 'Up', 'num3', 'Space', '']);
+console.log('accelerator tests ok');

@@ -59,6 +59,15 @@
     if (mods.includes(key)) return false;
     return parts.slice(0, -1).every((p) => mods.includes(p));
   }
+  // KeyboardEvent.code → Electron accelerator 键名（用 code 避免 Shift+1 变成 "!"）
+  function acceleratorKey(code) {
+    const m = /^(?:Key([A-Z])|Digit(\d)|(F\d{1,2})|Arrow(Up|Down|Left|Right))$/.exec(code || '');
+    if (m) return m[1] || m[2] || m[3] || m[4];
+    const n = /^Numpad(\d)$/.exec(code || '');
+    if (n) return 'num' + n[1];
+    const map = { Space: 'Space', Enter: 'Enter', Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', PrintScreen: 'PrintScreen', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`' };
+    return map[code] || '';
+  }
   function normalizeRegion(x1, y1, x2, y2, bounds) {
     let x = Math.min(x1, x2), y = Math.min(y1, y2);
     let w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
@@ -101,8 +110,8 @@
   }
   function pickMimeType(isSupported, format, hasAudio) {
     const mp4 = hasAudio === false
-      ? ['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4']
-      : ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'];
+      ? ['video/mp4;codecs=avc1.640034','video/mp4;codecs=avc1','video/mp4']
+      : ['video/mp4;codecs=avc1.640034,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'];
     const webm = hasAudio === false
       ? ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']
       : ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
@@ -134,5 +143,5 @@
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
   }
-  return { DEFAULT_SETTINGS, SHORTCUT_KEYS, sanitizeSettings, isValidShortcut, normalizeRegion, outputSize, recordingFileName, sanitizeFileName, pickMimeType, videoBitrate, cropRect, formatElapsed, clampInt };
+  return { DEFAULT_SETTINGS, SHORTCUT_KEYS, sanitizeSettings, isValidShortcut, acceleratorKey, normalizeRegion, outputSize, recordingFileName, sanitizeFileName, pickMimeType, videoBitrate, cropRect, formatElapsed, clampInt };
 });

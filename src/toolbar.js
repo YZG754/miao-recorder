@@ -2,22 +2,32 @@ let settings = null;
 let mode = 'fullscreen';
 let sources = [];
 let selectedSourceId = '';
+let lang = 'zh-CN';
+const tr = (zh) => I18N.t(lang, zh);
 
 const $ = (s) => document.querySelector(s);
 
 async function refresh() {
   const data = await window.api.getSettings();
   settings = data.settings;
-  I18N.applyI18n(data.lang);
+  lang = data.lang;
+  I18N.applyI18n(lang);
   mode = settings.defaultMode && settings.defaultMode !== 'last' ? settings.defaultMode : (settings.mode || 'fullscreen');
   renderModes();
-  $('#sysAudioBtn').classList.toggle('on', !!settings.systemAudio);
-  $('#micBtn').classList.toggle('on', !!settings.microphone);
+  renderAudio();
   if (mode === 'window') await openPicker();
   else closePicker();
 }
 function renderModes() {
-  document.querySelectorAll('.mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  const buttons = [...document.querySelectorAll('.mode')];
+  buttons.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  $('.pill').style.transform = `translateX(${buttons.findIndex((b) => b.dataset.mode === mode) * 100}%)`;
+}
+function renderAudio() {
+  for (const [id, key, name] of [['#sysAudioBtn', 'systemAudio', '系统声音'], ['#micBtn', 'microphone', '麦克风']]) {
+    $(id).classList.toggle('on', !!settings[key]);
+    $(id).title = tr(name) + (lang === 'en-US' ? ': ' : '：') + tr(settings[key] ? '开' : '关');
+  }
 }
 function closePicker() {
   $('#picker').classList.remove('open');
@@ -25,17 +35,20 @@ function closePicker() {
 }
 async function openPicker() {
   $('#picker').classList.add('open');
-  $('#pickerHint').textContent = '正在读取窗口列表…';
+  $('#pickerHint').textContent = tr('正在读取窗口列表…');
   window.api.toolbarResize(400);
   try {
     sources = (await window.api.listSources()).filter((s) => !s.isScreen);
   } catch (e) { sources = []; }
+  if (mode !== 'window') return;
+  if (!sources.some((s) => s.id === selectedSourceId)) selectedSourceId = sources.length ? sources[0].id : '';
   const grid = $('#grid');
   grid.innerHTML = '';
-  if (!sources.length) { $('#pickerHint').textContent = '没找到可录的窗口，打开一个窗口再试。'; return; }
-  $('#pickerHint').textContent = '点选一个窗口，再按「开始」。';
-  for (const s of sources) {
-    const div = document.createElement('div');
+  if (!sources.length) { $('#pickerHint').textContent = tr('没找到可录的窗口，打开一个窗口再试。'); return; }
+  $('#pickerHint').textContent = tr('点选窗口后按「开始」，双击直接录。');
+  for (const [i, s] of sources.entries()) {
+    const div = document.createElement('button');
+    div.style.animationDelay = Math.min(i, 8) * 30 + 'ms';
     div.className = 'source' + (s.id === selectedSourceId ? ' active' : '');
     const img = document.createElement('img');
     if (s.thumbnail) img.src = s.thumbnail;
@@ -51,10 +64,6 @@ async function openPicker() {
     div.ondblclick = () => start();
     grid.appendChild(div);
   }
-  if (!selectedSourceId && sources.length) {
-    selectedSourceId = sources[0].id;
-    grid.firstChild.classList.add('active');
-  }
 }
 document.querySelectorAll('.mode').forEach((b) => {
   b.onclick = async () => {
@@ -64,16 +73,13 @@ document.querySelectorAll('.mode').forEach((b) => {
     if (mode === 'window') openPicker(); else closePicker();
   };
 });
-$('#sysAudioBtn').onclick = async () => {
-  settings.systemAudio = !settings.systemAudio;
-  $('#sysAudioBtn').classList.toggle('on', settings.systemAudio);
-  await window.api.setSettings({ systemAudio: settings.systemAudio });
-};
-$('#micBtn').onclick = async () => {
-  settings.microphone = !settings.microphone;
-  $('#micBtn').classList.toggle('on', settings.microphone);
-  await window.api.setSettings({ microphone: settings.microphone });
-};
+for (const [id, key] of [['#sysAudioBtn', 'systemAudio'], ['#micBtn', 'microphone']]) {
+  $(id).onclick = async () => {
+    settings[key] = !settings[key];
+    renderAudio();
+    await window.api.setSettings({ [key]: settings[key] });
+  };
+}
 $('#settingsBtn').onclick = () => window.api.openSettings();
 $('#closeBtn').onclick = () => window.api.toolbarHide();
 
@@ -86,13 +92,13 @@ async function start() {
     return;
   }
   if (mode === 'window') {
-    if (!selectedSourceId) { $('#pickerHint').textContent = '先点选一个窗口。'; return; }
+    if (!selectedSourceId) { $('#pickerHint').textContent = tr('先点选一个窗口。'); return; }
     window.api.startRecording({ mode, sourceId: selectedSourceId });
     return;
   }
   window.api.startRecording({ mode: 'fullscreen' });
   } catch (e) {
-    $('#pickerHint').textContent = '开始失败：' + (e && e.message ? e.message : e);
+    $('#pickerHint').textContent = tr('开始失败：') + (e && e.message ? e.message : e);
     $('#picker').classList.add('open');
     window.api.toolbarResize(160);
   }
@@ -100,7 +106,12 @@ async function start() {
 $('#startBtn').onclick = start;
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') window.api.toolbarHide();
-  if (e.key === 'Enter') start();
+  // 焦点在其他按钮上时回车只触发那个按钮，不顺带开录
+  if (e.key === 'Enter' && !e.repeat && !e.target.closest('button')) start();
 });
-window.api.on('toolbar-show', refresh);
+window.api.on('toolbar-show', () => {
+  const bar = $('.bar');
+  bar.classList.remove('enter'); void bar.offsetWidth; bar.classList.add('enter');
+  refresh();
+});
 refresh();

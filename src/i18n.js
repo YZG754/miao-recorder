@@ -66,6 +66,13 @@
     '截图已保存并复制到剪贴板': 'Screenshot saved and copied to clipboard',
     '录制启动超时，采集没响应': 'Recording start timed out, capture did not respond',
     '开始失败：': 'Start failed: ',
+    '开': 'on', '关': 'off', '停止录制': 'Stop recording', '录制进程意外退出': 'The recording process exited unexpectedly',
+    '点选窗口后按「开始」，双击直接录。': 'Pick a window and press Start, or double-click it.',
+    '画面': 'Video', '更多': 'More', '常用': 'Basics', '帧率': 'Frame rate', '自定义帧率（5–120）': 'Custom frame rate (5–120)',
+    '倒计时（秒）': 'Countdown (s)', '保存到': 'Save to', '文件与录完后': 'Files & after recording',
+    '高亮圈颜色': 'Ring color', '高亮圈大小': 'Ring size', '默认范围': 'Default area',
+    '按下组合键…（Esc 取消）': 'Press keys… (Esc cancels)', '，正在使用。': ' is now active.',
+    '注册失败，可能被别的软件占用，已保留原快捷键。': 'Registration failed (in use elsewhere); kept the old hotkey.',
   };
   function resolveLang(setting, systemLocale) {
     if (setting === 'zh-CN' || setting === 'en-US') return setting;

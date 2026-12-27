@@ -1,64 +1,56 @@
-// 设置页逻辑：分组折叠，改完即时生效
-let settings = null, defaultDir = '';
+// 设置页逻辑：改完即时生效
+let settings = null, defaultDir = '', lang = 'zh-CN', toastTimer = null, capturing = null;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
+const tr = (zh) => I18N.t(lang, zh);
+const pretty = (acc) => acc.replace('Control', 'Ctrl');
 
-function showStatus(msg, ok) {
-  const el = $('#status');
-  el.textContent = msg || '';
-  el.classList.toggle('ok', !!ok);
+const CHECKS = ['keepAspect', 'hideDesktopIcons', 'showCursor', 'clickHighlight', 'pauseCountsInTimer', 'systemAudio', 'microphone', 'noiseSuppression', 'showDoneDialog', 'autoOpenFolder', 'copyPathAfterSave', 'screenshotCopyToClipboard', 'autoStart', 'showTrayIcon', 'taskbarFlash'];
+const SELECTS = ['audioPreset', 'resolution', 'defaultMode', 'displayId', 'bitrateMode', 'micDeviceId', 'format', 'theme', 'language'];
+const NUMBERS = ['customWidth', 'customHeight', 'countdownSec', 'autoStopMinutes', 'autoStopMB', 'segmentMinutes'];
+const RANGES = { systemVolume: '%', micVolume: '%', highlightSize: ' px' };
+const TEXTS = ['highlightColor', 'fileNameTemplate'];
+
+function toast(msg, isError) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.className = 'show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), isError ? 5000 : 2200);
 }
 function render() {
-  $('#defaultMode').value = settings.defaultMode;
-  $('#fpsInput').value = settings.fps;
-  $$('#fpsSeg button').forEach((b) => b.classList.toggle('active', Number(b.dataset.fps) === settings.fps));
-  $$('#resSeg button').forEach((b) => b.classList.toggle('active', b.dataset.res === settings.resolution));
-  $('#customResRow').style.display = settings.resolution === 'custom' ? '' : 'none';
-  $('#customWidth').value = settings.customWidth;
-  $('#customHeight').value = settings.customHeight;
-  $('#bitrateMode').value = settings.bitrateMode;
-  $('#highlightColor').value = settings.highlightColor;
-  $('#highlightSize').value = settings.highlightSize;
-  $('#countdownSec').value = settings.countdownSec;
-  $('#autoStopMinutes').value = settings.autoStopMinutes;
-  $('#autoStopMB').value = settings.autoStopMB;
-  $('#segmentMinutes').value = settings.segmentMinutes;
-  $('#audioPreset').value = settings.audioPreset;
-  $('#systemVolume').value = settings.systemVolume;
-  $('#systemVolumeVal').textContent = settings.systemVolume + '%';
-  $('#micVolume').value = settings.micVolume;
-  $('#micVolumeVal').textContent = settings.micVolume + '%';
-  $('#saveDir').value = settings.saveDir || defaultDir;
-  $('#format').value = settings.format;
-  $('#fileNameTemplate').value = settings.fileNameTemplate;
-  $('#theme').value = settings.theme;
-  $('#language').value = settings.language;
-  for (const id of ['keepAspect','showCursor','clickHighlight','hideDesktopIcons','pauseCountsInTimer','systemAudio','microphone','noiseSuppression','showDoneDialog','autoOpenFolder','copyPathAfterSave','screenshotCopyToClipboard','autoStart','showTrayIcon','taskbarFlash']) {
-    $('#' + id).checked = !!settings[id];
+  for (const id of CHECKS) $('#' + id).checked = !!settings[id];
+  for (const id of [...SELECTS, ...NUMBERS, ...TEXTS]) $('#' + id).value = settings[id];
+  for (const [id, unit] of Object.entries(RANGES)) {
+    $('#' + id).value = settings[id];
+    $('#' + id + 'Val').textContent = settings[id] + unit;
   }
-  $$('.sc').forEach((b) => { b.textContent = settings[b.dataset.key].replace('Control', 'Ctrl'); });
-  $('#shortcutHint').textContent = '托盘常驻，按 ' + settings.shortcut.replace('Control', 'Ctrl') + ' 唤起工具条';
+  $('#fpsInput').value = settings.fps;
+  const fps = [...$$('#fpsSeg button')];
+  const index = fps.findIndex((b) => Number(b.dataset.fps) === settings.fps);
+  fps.forEach((b, i) => b.classList.toggle('active', i === index));
+  const pill = $('#fpsSeg i');
+  pill.style.opacity = index < 0 ? 0 : 1;
+  if (index >= 0) pill.style.transform = `translateX(${index * 100}%)`;
+  $('#customRes').classList.toggle('show', settings.resolution === 'custom');
+  $('#highlightOpts').classList.toggle('show', settings.clickHighlight);
+  $('#saveDir').textContent = '\u200e' + (settings.saveDir || defaultDir);
+  $('#saveDir').title = settings.saveDir || defaultDir;
+  $$('.sc').forEach((b) => {
+    b.classList.toggle('capturing', b === capturing);
+    b.textContent = b === capturing ? tr('按下组合键…（Esc 取消）') : pretty(settings[b.dataset.key]);
+  });
+  $('#shortcutHint').textContent = pretty(settings.shortcut) + ' ' + tr('唤起工具条');
 }
 async function patch(p) {
   const res = await window.api.setSettings(p);
   settings = res.settings;
-  if (res.error) showStatus(res.error);
+  if (res.error) toast(res.error, true);
   render();
   return res;
 }
-async function init() {
-  const data = await window.api.getSettings();
-  settings = data.settings; defaultDir = data.defaultSaveDir;
-  I18N.applyI18n(data.lang);
-  $('#version').textContent = 'v' + data.version;
-  try {
-    const displays = await window.api.listDisplays();
-    const sel = $('#displayId');
-    sel.innerHTML = '<option value="">跟随鼠标所在屏</option>' + displays.map((d) => `<option value="${d.id}">${d.label}</option>`).join('');
-    sel.value = settings.displayId || '';
-  } catch (e) {}
-  render();
-  refreshMics(false);
+function fill(select, first, items) {
+  select.replaceChildren(new Option(tr(first), ''), ...items.map(([value, label]) => new Option(label, value)));
 }
 async function refreshMics(requestPermission) {
   const sel = $('#micDeviceId');
@@ -67,90 +59,85 @@ async function refreshMics(requestPermission) {
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
       s.getTracks().forEach((t) => t.stop());
     }
-    const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
-    sel.innerHTML = '<option value="">系统默认麦克风</option>' + devices.map((d, i) =>
-      `<option value="${d.deviceId}">${d.label || '麦克风 ' + (i + 1)}</option>`).join('');
-    sel.value = settings.micDeviceId || '';
-    if (requestPermission) showStatus(devices.length ? '已检测到 ' + devices.length + ' 个麦克风。' : '没检测到麦克风。', !!devices.length);
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId);
+    fill(sel, '系统默认麦克风', devices.map((d, i) => [d.deviceId, d.label || tr('麦克风') + ' ' + (i + 1)]));
+    if (requestPermission) toast(devices.length ? tr('已检测到') + ' ' + devices.length + ' ' + tr('个麦克风。') : tr('没检测到麦克风。'), !devices.length);
   } catch (e) {
-    sel.innerHTML = '<option value="">系统默认麦克风</option>';
-    if (requestPermission) showStatus('麦克风检测失败：' + e.name + '，检查权限。');
+    fill(sel, '系统默认麦克风', []);
+    if (requestPermission) toast(tr('麦克风检测失败：') + e.name + tr('，检查权限。'), true);
   }
+  sel.value = settings.micDeviceId;
 }
-$('#micRefresh').onclick = () => refreshMics(true);
-$('#micDeviceId').onchange = (e) => patch({ micDeviceId: e.target.value });
-$('#displayId').onchange = (e) => patch({ displayId: e.target.value });
-$('#defaultMode').onchange = (e) => patch({ defaultMode: e.target.value });
-$('#bitrateMode').onchange = (e) => patch({ bitrateMode: e.target.value });
-$('#format').onchange = (e) => patch({ format: e.target.value });
-$('#theme').onchange = (e) => patch({ theme: e.target.value });
-$('#language').onchange = async (e) => { await patch({ language: e.target.value }); location.reload(); };
-$('#audioPreset').onchange = (e) => {
-  const v = e.target.value;
-  const map = { systemOnly: { systemAudio: true, microphone: false }, micOnly: { systemAudio: false, microphone: true }, both: { systemAudio: true, microphone: true }, none: { systemAudio: false, microphone: false } };
-  patch(Object.assign({ audioPreset: v }, map[v] || {}));
-};
-for (const id of ['keepAspect','showCursor','clickHighlight','hideDesktopIcons','pauseCountsInTimer','systemAudio','microphone','noiseSuppression','showDoneDialog','autoOpenFolder','copyPathAfterSave','screenshotCopyToClipboard','autoStart','showTrayIcon','taskbarFlash']) {
-  $('#' + id).addEventListener('change', (e) => patch({ [id]: e.target.checked, ...(id === 'systemAudio' || id === 'microphone' ? { audioPreset: 'custom' } : {}) }));
+
+function capture(button) {
+  capturing = button;
+  window.api.captureShortcut(!!button);
+  render();
 }
-$$('#fpsSeg button').forEach((b) => b.onclick = () => { $('#fpsMsg').textContent = '自定义 5–120，点档位快速选。'; patch({ fps: Number(b.dataset.fps) }); });
-$('#fpsInput').addEventListener('change', (e) => {
-  const v = Math.round(Number(e.target.value));
-  if (!Number.isFinite(v) || v < 5 || v > 120) {
-    $('#fpsMsg').textContent = '帧率要在 5–120 之间，已恢复为 ' + settings.fps + '。';
-    $('#fpsMsg').style.color = 'var(--red)';
-    e.target.value = settings.fps;
+document.addEventListener('keydown', async (e) => {
+  if (!capturing) return;
+  e.preventDefault();
+  if (e.key === 'Escape') { capture(null); return; }
+  const mods = [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+  const key = RecCore.acceleratorKey(e.code);
+  if (!key) return; // 只按了修饰键，继续等
+  if (!mods.length) { toast(tr('要带 Ctrl/Alt/Shift 之一，再按一次。'), true); return; }
+  const name = capturing.dataset.key;
+  const acc = [...mods, key].join('+');
+  capture(null);
+  if (RecCore.SHORTCUT_KEYS.some((k) => k !== name && settings[k] === acc)) {
+    toast(pretty(acc) + ' ' + tr('已被另一个功能占用，换一个。'), true);
     return;
   }
-  $('#fpsMsg').textContent = '已设为 ' + v + ' fps。';
-  $('#fpsMsg').style.color = '';
-  patch({ fps: v });
+  const res = await patch({ [name]: acc });
+  if (res.shortcutResults && res.shortcutResults[name] === false) toast(tr('注册失败，可能被别的软件占用，已保留原快捷键。'), true);
+  else toast(pretty(acc) + tr('，正在使用。'));
 });
-$$('#resSeg button').forEach((b) => b.onclick = () => patch({ resolution: b.dataset.res }));
-for (const id of ['customWidth','customHeight','countdownSec','autoStopMinutes','autoStopMB','segmentMinutes']) {
-  $('#' + id).addEventListener('change', (e) => patch({ [id]: Number(e.target.value) }));
-}
-$('#highlightColor').addEventListener('change', (e) => patch({ highlightColor: e.target.value }));
-$('#highlightSize').addEventListener('input', (e) => patch({ highlightSize: Number(e.target.value) }));
-$('#systemVolume').addEventListener('input', (e) => { $('#systemVolumeVal').textContent = e.target.value + '%'; patch({ systemVolume: Number(e.target.value) }); });
-$('#micVolume').addEventListener('input', (e) => { $('#micVolumeVal').textContent = e.target.value + '%'; patch({ micVolume: Number(e.target.value) }); });
-$('#fileNameTemplate').addEventListener('change', (e) => patch({ fileNameTemplate: e.target.value }));
-$('#chooseDir').onclick = async () => {
-  const dir = await window.api.chooseSaveDir();
-  if (!dir) return;
-  const res = await patch({ saveDir: dir });
-  $('#dirMsg').textContent = res.error || ('已设为：' + dir);
-  $('#dirMsg').style.color = res.error ? 'var(--red)' : '';
-};
-$('#openDir').onclick = () => window.api.openSaveDir();
 
-let capturingKey = null;
-$$('.sc').forEach((b) => b.onclick = () => {
-  capturingKey = b.dataset.key;
-  b.textContent = '按下组合键…';
-  $('#shortcutMsg').textContent = 'Esc 取消。';
-});
-document.addEventListener('keydown', async (e) => {
-  if (!capturingKey) return;
-  e.preventDefault();
-  const keyName = capturingKey;
-  if (e.key === 'Escape') { capturingKey = null; render(); return; }
-  const mods = [];
-  if (e.ctrlKey) mods.push('Control');
-  if (e.altKey) mods.push('Alt');
-  if (e.shiftKey) mods.push('Shift');
-  if (e.metaKey) mods.push('Super');
-  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-  if (['Control','Alt','Shift','Meta'].includes(key)) return;
-  if (!mods.length) { $('#shortcutMsg').textContent = '要带 Ctrl/Alt/Shift 之一，再按一次。'; return; }
-  capturingKey = null;
-  const acc = [...mods, key].join('+');
-  const dup = RecCore.SHORTCUT_KEYS.find((k) => k !== keyName && settings[k] === acc);
-  if (dup) { $('#shortcutMsg').textContent = acc.replace('Control','Ctrl') + ' 已被另一个功能占用，换一个。'; $('#shortcutMsg').style.color = 'var(--red)'; render(); return; }
-  const res = await patch({ [keyName]: acc });
-  const ok = !res.shortcutResults || res.shortcutResults[keyName] !== false;
-  $('#shortcutMsg').textContent = ok ? '已设为 ' + acc.replace('Control','Ctrl') + '。' : '注册失败，可能被别的软件占用，换一个试试。';
-  $('#shortcutMsg').style.color = ok ? '' : 'var(--red)';
-});
+function bind() {
+  for (const id of CHECKS) $('#' + id).onchange = (e) => patch({ [id]: e.target.checked, ...(id === 'systemAudio' || id === 'microphone' ? { audioPreset: 'custom' } : {}) });
+  $('#audioPreset').onchange = (e) => { const map = { systemOnly: { systemAudio: true, microphone: false }, micOnly: { systemAudio: false, microphone: true }, both: { systemAudio: true, microphone: true }, none: { systemAudio: false, microphone: false } }; patch(Object.assign({ audioPreset: e.target.value }, map[e.target.value] || {})); };
+  for (const id of SELECTS) {
+    $('#' + id).onchange = async (e) => {
+      await patch({ [id]: e.target.value });
+      if (id === 'language') location.reload();
+    };
+  }
+  // 清空输入框时恢复原值，不当成 0
+  for (const id of NUMBERS) $('#' + id).onchange = (e) => (e.target.value === '' ? render() : patch({ [id]: Number(e.target.value) }));
+  for (const id of TEXTS) $('#' + id).onchange = (e) => patch({ [id]: e.target.value });
+  for (const [id, unit] of Object.entries(RANGES)) {
+    $('#' + id).oninput = (e) => { $('#' + id + 'Val').textContent = e.target.value + unit; };
+    $('#' + id).onchange = (e) => patch({ [id]: Number(e.target.value) });
+  }
+  $$('#fpsSeg button').forEach((b) => { b.onclick = () => patch({ fps: Number(b.dataset.fps) }); });
+  $('#fpsInput').onchange = (e) => {
+    const v = Math.round(Number(e.target.value));
+    if (v >= 5 && v <= 120) return patch({ fps: v });
+    toast(tr('帧率要在 5–120 之间，已恢复为') + ' ' + settings.fps, true);
+    render();
+  };
+  $$('.sc').forEach((b) => { b.onclick = () => capture(b); b.onblur = () => { if (capturing === b) capture(null); }; });
+  $('#micRefresh').onclick = () => refreshMics(true);
+  $('#openDir').onclick = () => window.api.openSaveDir();
+  $('#chooseDir').onclick = async () => {
+    const dir = await window.api.chooseSaveDir();
+    if (!dir) return;
+    const res = await patch({ saveDir: dir });
+    if (!res.error) toast(tr('已设为：') + dir);
+  };
+}
+async function init() {
+  const data = await window.api.getSettings();
+  settings = data.settings; defaultDir = data.defaultSaveDir; lang = data.lang;
+  I18N.applyI18n(lang);
+  $('#version').textContent = 'v' + data.version;
+  let displays = [];
+  try { displays = await window.api.listDisplays(); } catch (e) {}
+  fill($('#displayId'), '跟随鼠标所在屏', displays.map((d) => [d.id, d.label]));
+  await refreshMics(false);
+  bind();
+  render();
+}
 window.api.on('settings-changed', (s) => { settings = s; render(); });
 init();

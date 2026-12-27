@@ -12,6 +12,7 @@ let settingsWin = null, toolbarWin = null, overlayWin = null, controlWin = null,
 let settings = core.sanitizeSettings(null);
 let recording = false, paused = false, recordStartedAt = 0, pausedTotal = 0, pauseBegan = 0;
 let regionResolve = null, tickTimer = null, cursorTimer = null;
+let borderWin = null;
 let starting = false, quitting = false, countdownTimer = null, capturingShortcut = false;
 
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
@@ -73,7 +74,7 @@ function showToolbar() {
   if (toolbarWin && !toolbarWin.isDestroyed()) { toolbarWin.show(); toolbarWin.focus(); toolbarWin.webContents.send('toolbar-show'); return; }
   const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   toolbarWin = new BrowserWindow(baseOpts({
-    width: 560, height: 94,
+    width: 560, height: 106,
     x: Math.round(disp.workArea.x + (disp.workArea.width - 560) / 2), y: disp.workArea.y + 14,
     frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false,
   }));
@@ -92,7 +93,7 @@ function showSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
   settingsWin = new BrowserWindow(baseOpts({
     width: 440, height: 640, minWidth: 400, minHeight: 480, title: T('喵喵录屏 设置'),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1d2422' : '#f4f8f6',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14261f' : '#edf5f0',
   }));
   settingsWin.setMenuBarVisibility(false);
   settingsWin.loadFile(path.join(__dirname, 'index.html'));
@@ -105,7 +106,7 @@ function createControlWindow() {
   if (controlWin && !controlWin.isDestroyed()) { controlWin.show(); return controlWin; }
   const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   controlWin = new BrowserWindow(baseOpts({
-    width: 252, height: 60,
+    width: 252, height: 72,
     x: Math.round(disp.workArea.x + (disp.workArea.width - 252) / 2), y: disp.workArea.y + 14,
     frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: !settings.taskbarFlash, hasShadow: false,
   }));
@@ -175,7 +176,24 @@ function startTicking() {
   }, 250);
 }
 function sendRecState() {
-  if (controlWin && !controlWin.isDestroyed()) controlWin.webContents.send('rec-state', { recording, paused, elapsed: elapsedMs() });
+  for (const w of [controlWin, borderWin]) if (w && !w.isDestroyed()) w.webContents.send('rec-state', { recording, paused, elapsed: elapsedMs() });
+}
+// 录制区域描边：画在区域外侧、鼠标穿透，并开内容保护，不进画面
+function showBorder(pick) {
+  hideBorder();
+  const pad = 6, r = pick.region;
+  const bounds = { x: Math.round(pick.bounds.x + r.x - pad), y: Math.round(pick.bounds.y + r.y - pad), width: r.width + pad * 2, height: r.height + pad * 2 };
+  borderWin = new BrowserWindow(baseOpts(Object.assign({ frame: false, transparent: true, alwaysOnTop: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, fullscreenable: false, enableLargerThanScreen: true, show: false }, bounds)));
+  borderWin.setIgnoreMouseEvents(true);
+  borderWin.setAlwaysOnTop(true, 'screen-saver');
+  try { borderWin.setContentProtection(true); } catch (e) {}
+  borderWin.loadFile(path.join(__dirname, 'border.html'));
+  const win = borderWin;
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) { win.setBounds(bounds); win.showInactive(); } });
+}
+function hideBorder() {
+  if (borderWin && !borderWin.isDestroyed()) borderWin.destroy();
+  borderWin = null;
 }
 function stopTicking() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
 function stopRecording() {
@@ -270,12 +288,13 @@ function clearStartTimers() {
 }
 function cancelStart() {
   if (!starting) return;
-  starting = false; clearStartTimers(); stopRecording();
+  starting = false; clearStartTimers(); hideBorder(); stopRecording();
 }
 function startWithCountdown(config) {
   if (recording || starting) return; // 防止连点/连按开出两路录制
   starting = true;
   hideToolbar();
+  if (config.mode === 'region' && config.regionPick) showBorder(config.regionPick);
   const sec = settings.countdownSec || 0;
   const begin = () => {
     const w = createRecorderWindow();
@@ -289,7 +308,7 @@ function startWithCountdown(config) {
   };
   if (!sec) { begin(); return; }
   const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const win = countdownWin = new BrowserWindow(baseOpts({ width: 140, height: 140, x: Math.round(disp.workArea.x + (disp.workArea.width - 140) / 2), y: Math.round(disp.workArea.y + (disp.workArea.height - 140) / 2), frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false }));
+  const win = countdownWin = new BrowserWindow(baseOpts({ width: 160, height: 160, x: Math.round(disp.workArea.x + (disp.workArea.width - 160) / 2), y: Math.round(disp.workArea.y + (disp.workArea.height - 160) / 2), frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: true, hasShadow: false }));
   win.setAlwaysOnTop(true, 'screen-saver');
   try { win.setContentProtection(true); } catch (e) {}
   win.loadFile(path.join(__dirname, 'countdown.html'), { query: { sec: String(sec), lang: lang() } });
@@ -308,6 +327,7 @@ function setDesktopIcons(hidden) {
 }
 function resetRecordingState() {
   clearStartTimers();
+  hideBorder();
   starting = recording = paused = false;
   if (iconsHidden) setDesktopIcons(false);
   stopTicking();
@@ -427,9 +447,9 @@ ipcMain.handle('save-recording', async (_e, { buffer, ext }) => {
 ipcMain.on('start-recording', (_e, config) => startWithCountdown(config));
 ipcMain.on('toolbar-resize', (_e, height) => {
   if (toolbarWin && !toolbarWin.isDestroyed()) {
-    toolbarWin.__pinned = height > 94;
+    toolbarWin.__pinned = height > 106;
     const b = toolbarWin.getBounds();
-    toolbarWin.setBounds({ x: b.x, y: b.y, width: 560, height: Math.max(94, Math.min(460, height)) });
+    toolbarWin.setBounds({ x: b.x, y: b.y, width: 560, height: Math.max(106, Math.min(472, height)) });
   }
 });
 ipcMain.on('toolbar-hide', () => hideToolbar());

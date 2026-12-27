@@ -9,28 +9,31 @@ header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 h1{font-size:18px}
 .sub{color:var(--muted);font-size:12px;margin-top:2px}
 .version{margin-left:auto;align-self:flex-start;color:var(--muted);font-size:12px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:6px 14px;margin-bottom:10px}
+.card{background:var(--card);border:2px solid var(--border);border-radius:20px;padding:6px 14px;margin-bottom:10px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px}
 .card>.row+.row,.card>.collapse+.row,.card>.row+.collapse>div>.row{border-top:1px solid var(--border)}
 /* 按需出现的行：高度过渡 */
 .collapse{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows .28s var(--ease),opacity .2s,visibility .28s}
 .collapse.show{grid-template-rows:1fr;visibility:visible;opacity:1}
 .collapse>div{overflow:hidden;min-height:0}
-summary{display:flex;justify-content:space-between;align-items:center;min-height:36px;font-weight:600;cursor:pointer;list-style:none}
+summary::before{content:"";width:15px;height:15px;margin-right:8px;background:var(--mint-bright);-webkit-mask:var(--paw) center/contain no-repeat;transition:transform .35s var(--spring)}
+summary:hover::before,details[open] summary::before{transform:rotate(-20deg) scale(1.15)}
+summary::after{margin-left:auto}
+summary{display:flex;align-items:center;min-height:36px;font-weight:600;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:7px;height:7px;margin-right:3px;border:solid var(--muted);border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);transition:transform .25s var(--ease)}
 details[open] summary::after{transform:rotate(45deg)}
 details::details-content{height:0;overflow:clip;transition:height .3s var(--ease),content-visibility .3s allow-discrete}
 details[open]::details-content{height:auto}
-.seg{display:flex;position:relative;background:var(--field);border-radius:10px;padding:3px}
-.seg button{position:relative;width:46px;padding:4px 0;border-radius:8px;font-size:13px}
+.seg{display:flex;position:relative;background:var(--field);border-radius:99px;padding:3px}
+.seg button{position:relative;width:46px;padding:4px 0;border-radius:99px;font-size:13px}
 .seg button.active{color:#fff;font-weight:600}
-.seg i{position:absolute;top:3px;bottom:3px;left:3px;width:46px;border-radius:8px;background:var(--mint);transition:transform .3s var(--spring),opacity .2s}
+.seg i{position:absolute;top:3px;bottom:3px;left:3px;width:46px;border-radius:99px;background:var(--mint-fill);transition:transform .3s var(--spring),opacity .2s}
 .switch{position:relative;flex:none;width:40px;height:22px}
 .switch input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer;z-index:1}
 .switch i{position:absolute;inset:0;background:var(--off);border-radius:99px;transition:background-color .2s}
 .switch i::after{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:99px;box-shadow:0 1px 3px #0003;transition:transform .3s var(--spring),width .15s}
-.switch input:checked+i{background:var(--mint)}
+.switch input:checked+i{background:var(--mint-fill)}
 .switch input:checked+i::after{transform:translateX(18px)}
 .switch input:active+i::after{width:19px}
 .switch input:checked:active+i::after{transform:translateX(15px)}
@@ -42,11 +45,11 @@ select option{background:var(--card)}
 input[type=number]{width:72px;text-align:center}
 input[type=text]{width:210px}
 select.wide{width:200px}
-input[type=range]{width:130px;accent-color:var(--mint)}
+input[type=range]{width:130px;accent-color:var(--mint-bright)}
 input[type=color]{width:38px;height:28px;border:1px solid var(--border);border-radius:8px;background:var(--field);padding:2px;cursor:pointer}
 .inline{display:inline-flex;align-items:center;gap:8px}
 .val{font-size:12px;color:var(--muted);min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
-.mini{border:1px solid var(--border);background:var(--field);border-radius:8px;padding:5px 12px;font-size:13px;white-space:nowrap}
+.mini{border:1px solid var(--border);background:var(--field);border-radius:99px;padding:5px 12px;font-size:13px;white-space:nowrap}
 .mini:hover{border-color:var(--mint)}
 .mono{font-family:Consolas,monospace}
 .sc{min-width:130px}
@@ -54,6 +57,11 @@ input[type=color]{width:38px;height:28px;border:1px solid var(--border);border-r
 @keyframes breathe{to{background:var(--mint-soft)}}
 .dir{flex:1;text-align:right;direction:rtl;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:var(--muted)}
 .hint{color:var(--muted);font-size:12px;padding:4px 0 8px}
-#toast{position:fixed;left:50%;bottom:14px;width:max-content;max-width:calc(100% - 32px);padding:9px 16px;border-radius:12px;background:#24332e;color:#fff;font-size:13px;box-shadow:0 6px 20px #0004;pointer-events:none;opacity:0;transform:translate(-50%,12px);transition:opacity .2s,transform .35s var(--spring);animation:none;z-index:9}
+#toast{position:fixed;left:50%;bottom:14px;width:max-content;max-width:calc(100% - 32px);padding:9px 16px;border-radius:12px;background:#1f6b50;color:#fff;font-size:13px;box-shadow:0 6px 20px #0004;pointer-events:none;opacity:0;transform:translate(-50%,12px);transition:opacity .2s,transform .35s var(--spring);animation:none;z-index:9}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.error{background:#c4383d}
+/* 头部猫耳 */
+header{position:relative;padding-top:6px}
+header h1{color:var(--mint)}
+.logo{position:relative;transition:transform .35s var(--spring)}
+.logo:hover{transform:rotate(-8deg) scale(1.08)}

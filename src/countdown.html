@@ -3,17 +3,20 @@
 <link rel="stylesheet" href="theme.css">
 <style>
 body{background:transparent;overflow:hidden;height:100vh;display:grid;place-items:center;color:#fff}
-.disc{position:relative;width:128px;height:128px;border-radius:50%;background:rgba(24,34,30,.88);display:grid;place-items:center;animation:in .35s var(--spring)}
+.disc{position:relative;margin-top:10px;width:128px;height:128px;border-radius:50%;background:#1f6b50;display:grid;place-items:center;animation:in .35s var(--spring)}
 svg{position:absolute;inset:6px;width:116px;height:116px;transform:rotate(-90deg)}
-circle{fill:none;stroke:#57b894;stroke-width:4;stroke-linecap:round;stroke-dasharray:314;animation:ring 1s linear infinite}
-b{font-size:56px;font-variant-numeric:tabular-nums}
+circle{fill:none;stroke:#bfe3d2;stroke-width:4;stroke-linecap:round;stroke-dasharray:314;animation:ring 1s linear infinite}
+.disc .ear{--line:#1f6b50;--surface:#1f6b50;top:-6px;width:40px;height:30px}
+.disc .ear.l{left:14px;transform:rotate(-22deg)}
+.disc .ear.r{left:74px;transform:rotate(22deg)}
+b{position:relative;font-size:56px;font-variant-numeric:tabular-nums}
 b.tick{animation:tick .45s var(--spring)}
 @keyframes in{from{opacity:0;transform:scale(.6)}}
 @keyframes ring{to{stroke-dashoffset:314}}
 @keyframes tick{from{opacity:0;transform:scale(1.5)}}
 </style></head>
 <body>
-<div class="disc"><svg viewBox="0 0 108 108"><circle cx="54" cy="54" r="50"/></svg><b id="n" class="tick"></b></div>
+<div class="disc"><i class="ear l"></i><i class="ear r"></i><svg viewBox="0 0 108 108"><circle cx="54" cy="54" r="50"/></svg><b id="n" class="tick"></b></div>
 <script>
 const n = document.getElementById('n');
 let left = Number(new URLSearchParams(location.search).get('sec')) || 3;

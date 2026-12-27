@@ -31,12 +31,12 @@ function renderAudio() {
 }
 function closePicker() {
   $('#picker').classList.remove('open');
-  window.api.toolbarResize(94);
+  window.api.toolbarResize(106);
 }
 async function openPicker() {
   $('#picker').classList.add('open');
   $('#pickerHint').textContent = tr('正在读取窗口列表…');
-  window.api.toolbarResize(400);
+  window.api.toolbarResize(412);
   try {
     sources = (await window.api.listSources()).filter((s) => !s.isScreen);
   } catch (e) { sources = []; }
@@ -69,6 +69,8 @@ document.querySelectorAll('.mode').forEach((b) => {
   b.onclick = async () => {
     mode = b.dataset.mode;
     renderModes();
+    const pill = $('.pill');
+    pill.classList.remove('wiggle'); void pill.offsetWidth; pill.classList.add('wiggle');
     await window.api.setSettings({ mode });
     if (mode === 'window') openPicker(); else closePicker();
   };
@@ -100,7 +102,7 @@ async function start() {
   } catch (e) {
     $('#pickerHint').textContent = tr('开始失败：') + (e && e.message ? e.message : e);
     $('#picker').classList.add('open');
-    window.api.toolbarResize(160);
+    window.api.toolbarResize(172);
   }
 }
 $('#startBtn').onclick = start;

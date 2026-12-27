@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="theme.css">
 <style>
 body{background:transparent;overflow:hidden}
-.bar{margin:6px;height:48px;background:var(--surface);border:1px solid var(--border);border-radius:99px;box-shadow:0 3px 8px rgba(0,0,0,.22);display:flex;align-items:center;gap:6px;padding:0 6px 0 16px;-webkit-app-region:drag;animation:drop .4s var(--spring)}
+.bar{position:relative;margin:18px 6px 6px;height:48px;background:var(--surface);border:2px solid var(--line);border-radius:99px;box-shadow:0 3px 8px rgba(0,0,0,.22);display:flex;align-items:center;gap:6px;padding:0 6px 0 16px;-webkit-app-region:drag;animation:drop .4s var(--spring)}
 @keyframes drop{from{opacity:0;transform:translateY(-14px) scale(.92)}}
 .dot{width:10px;height:10px;flex:none;border-radius:50%;background:var(--red);animation:pulse 1.4s ease-out infinite}
 .dot.paused{animation:none;background:var(--amber)}
@@ -20,6 +20,7 @@ svg{width:16px;height:16px;fill:currentColor}
 </style></head>
 <body>
 <div class="bar">
+  <i class="ear l"></i><i class="ear r"></i>
   <span class="dot" id="dot"></span><span id="time">00:00</span>
   <button id="pauseBtn" title="暂停"><svg class="pause" viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg><svg class="play" viewBox="0 0 16 16"><path d="M4 2.5l9 5.5-9 5.5z"/></svg></button>
   <button id="stopBtn" title="停止录制"><svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2"/></svg></button>

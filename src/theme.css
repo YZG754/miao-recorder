@@ -1,13 +1,15 @@
 /* 所有窗口共用的颜色与动效 */
 :root{
-  --bg:#f4f8f6; --card:#fff; --surface:rgba(250,252,251,.96); --text:#1f2b27; --muted:#687c74;
-  --border:rgba(30,60,50,.11); --hover:rgba(30,60,50,.07); --field:#f1f5f3; --off:#c8d6d0;
-  --mint:#3d9a78; --mint-soft:rgba(87,184,148,.17); --red:#e5484d; --amber:#e8a13a;
+  --bg:#edf5f0; --card:#fcfffd; --surface:#f3f8f5; --text:#173d30; --muted:#537c6c;
+  --border:rgba(47,174,132,.2); --line:#a9d8c3; --hover:rgba(95,211,166,.16); --field:#e3f6ec; --off:#c3ddd1;
+  --mint:#23845f; --mint-fill:#27875f; --mint-bright:#63b894; --mint-soft:rgba(95,211,166,.28); --pill:#c9e8d8; --pink:#ffaebc; --red:#e5565f; --amber:#e8a13a;
   --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.34,1.45,.64,1);
+  /* 肉垫图标 */
+  --paw:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='12' cy='16.5' rx='6' ry='5'/%3E%3Ccircle cx='4.5' cy='10.5' r='2.6'/%3E%3Ccircle cx='9' cy='5.5' r='2.7'/%3E%3Ccircle cx='15' cy='5.5' r='2.7'/%3E%3Ccircle cx='19.5' cy='10.5' r='2.6'/%3E%3C/svg%3E");
 }
 @media (prefers-color-scheme:dark){
-  :root{ --bg:#1d2422; --card:#262f2c; --surface:rgba(40,46,44,.97); --text:#e9f1ee; --muted:#9db3aa;
-    --border:rgba(255,255,255,.1); --hover:rgba(255,255,255,.08); --field:#1f2725; --off:#4a5854; --mint:#57b894; }
+  :root{ --bg:#14261f; --card:#1c332a; --surface:#1a3027; --text:#e2f7ed; --muted:#93bfac;
+    --border:rgba(143,230,193,.16); --line:#35664f; --hover:rgba(143,230,193,.11); --field:#142a21; --off:#3c5c4f; --mint:#7cc7a8; --pill:#2d5745; }
 }
 *{box-sizing:border-box;margin:0;padding:0;font-family:"Segoe UI Variable Text","Microsoft YaHei UI","PingFang SC",sans-serif}
 body{color:var(--text);user-select:none}
@@ -17,3 +19,12 @@ button:active{transform:scale(.94)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after,::details-content{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
 }
+.paw{display:inline-block;width:1.15em;height:1.15em;background:currentColor;-webkit-mask:var(--paw) center/contain no-repeat;vertical-align:-.2em}
+/* 猫耳：放在带 position:relative 的容器里 */
+.ear{position:absolute;top:-13px;width:30px;height:18px;background:var(--surface);border:solid var(--line);clip-path:polygon(50% 0,100% 100%,0 100%);pointer-events:none}
+.ear{border:0;background:var(--line)}
+.ear::before,.ear::after{content:"";position:absolute;clip-path:inherit}
+.ear::before{inset:3px 3px 0;background:var(--surface)}
+.ear::after{inset:8px 9px 0;background:var(--pink)}
+.ear.l{left:22px;transform:rotate(-8deg)}
+.ear.r{left:60px;transform:rotate(8deg)}

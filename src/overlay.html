@@ -2,115 +2,121 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><title>框选区域</title>
 <link rel="stylesheet" href="theme.css">
 <style>
-html,body{width:100%;height:100%;overflow:hidden;cursor:crosshair;user-select:none}
-body{background:rgba(0,0,0,.28);animation:fade .18s}
+*{cursor:inherit}
+html,body{width:100%;height:100%;overflow:hidden;cursor:crosshair}
+body{background:rgba(6,30,21,.34);animation:fade .18s}
+body.shot{background:#000}
+body.has{background:transparent}
+body.shot.has{background:#000}
 @keyframes fade{from{opacity:0}}
 @keyframes tip{from{opacity:0;transform:translate(-50%,-12px)}}
-@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.94)}}
-body.shot{background:#000}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.9)}}
 #bg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;display:none;pointer-events:none}
 body.shot #bg{display:block}
-#box{position:absolute;border:2px solid #57b894;background:rgba(87,184,148,.12);display:none}
-body.shot #box{background:transparent;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
-#size{position:absolute;white-space:nowrap;font-variant-numeric:tabular-nums;background:rgba(20,30,26,.88);color:#dff3ea;font-size:13px;padding:4px 10px;border-radius:7px;display:none;pointer-events:none;z-index:3}
-#tip{position:absolute;top:22px;left:50%;transform:translateX(-50%);background:rgba(20,30,26,.88);color:#fff;font-size:14px;padding:8px 18px;border-radius:99px;pointer-events:none;z-index:3;white-space:nowrap;animation:tip .35s var(--spring)}
-#actions{position:absolute;display:none;gap:4px;background:rgba(249,249,249,.94);color:#1b1b1b;border:1px solid rgba(0,0,0,.08);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:5px;z-index:4;cursor:default;animation:pop .22s var(--spring)}
-@media (prefers-color-scheme:dark){#actions{background:rgba(43,43,43,.94);color:#f3f3f3;border-color:rgba(255,255,255,.12)}}
-#actions button{border:0;background:transparent;color:inherit;border-radius:7px;cursor:pointer;font-size:13px;padding:7px 14px;font-family:inherit}
-#actions button:hover{background:rgba(87,184,148,.18)}
-#actions button.primary{background:#3d9a78;color:#fff;font-weight:600}
+#box{position:absolute;display:none;border:2px solid #63b894;box-shadow:0 0 0 9999px rgba(6,30,21,.45);cursor:move}
+body:not(.has) #box{background:rgba(95,211,166,.14);box-shadow:none}
+body.shot:not(.has) #box{background:transparent;box-shadow:0 0 0 9999px rgba(6,30,21,.45)}
+#box i{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #4da583;transform:translate(-50%,-50%);display:none}
+.has #box i{display:block}
+#box i:hover{background:#bfe3d2}
+[data-h=nw]{left:0;top:0;cursor:nwse-resize}[data-h=n]{left:50%;top:0;cursor:ns-resize}[data-h=ne]{left:100%;top:0;cursor:nesw-resize}
+[data-h=e]{left:100%;top:50%;cursor:ew-resize}[data-h=se]{left:100%;top:100%;cursor:nwse-resize}[data-h=s]{left:50%;top:100%;cursor:ns-resize}
+[data-h=sw]{left:0;top:100%;cursor:nesw-resize}[data-h=w]{left:0;top:50%;cursor:ew-resize}
+#size,#tip{position:absolute;white-space:nowrap;background:#2a8f6c;color:#fff;border-radius:99px;pointer-events:none;z-index:3}
+#size{display:none;font-size:13px;padding:4px 12px;font-variant-numeric:tabular-nums}
+#tip{top:22px;left:50%;transform:translateX(-50%);font-size:14px;padding:9px 20px;animation:tip .35s var(--spring);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#actions{position:absolute;display:none;gap:4px;background:var(--surface);color:var(--text);border:2px solid var(--line);border-radius:99px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:4px;z-index:4;cursor:default;white-space:nowrap;animation:pop .22s var(--spring)}
+#actions button{border-radius:99px;font-size:13px;padding:7px 15px;cursor:pointer}
+#actions button:hover{background:var(--mint-soft)}
+#actions button.primary{background:var(--mint-fill);color:#fff;font-weight:700}
 #actions button.primary:hover{filter:brightness(1.08)}
 </style></head>
 <body>
 <img id="bg" alt="">
-<div id="tip">拖框选择录制区域，Esc 取消</div>
-<div id="box"></div><div id="size"></div>
+<div id="tip">拖框选择录制区域，回车录全屏，Esc 取消</div>
+<div id="box"><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div><div id="size"></div>
 <div id="actions">
+  <button id="actStart">开始录制</button>
   <button id="actCopy">复制</button>
   <button id="actSave">保存</button>
   <button id="actCancel">取消</button>
 </div>
 <script src="core.js"></script><script src="i18n.js"></script>
 <script>
-let start=null, bounds={width:innerWidth,height:innerHeight};
-let purpose='record', copyDefault=true, lang='zh-CN', selected=null, dragging=false;
-const box=document.querySelector('#box'), size=document.querySelector('#size'),
-      tip=document.querySelector('#tip'), actions=document.querySelector('#actions'),
-      bg=document.querySelector('#bg');
-function tr(zh){ return I18N.t(lang, zh); }
+let bounds={width:innerWidth,height:innerHeight};
+let purpose='record', copyDefault=true, lang='zh-CN', selected=null, drag=null;
+const $=(s)=>document.querySelector(s);
+const box=$('#box'), size=$('#size'), tip=$('#tip'), actions=$('#actions'), bg=$('#bg');
+const tr=(zh)=>I18N.t(lang,zh);
 window.api.on('overlay-init',(d)=>{
   bounds={width:d.width,height:d.height};
   purpose=d.purpose||'record'; copyDefault=d.copyDefault!==false; lang=d.lang||'zh-CN';
-  if(purpose==='screenshot'){
-    document.body.classList.add('shot');
-    if(d.imageDataUrl) bg.src=d.imageDataUrl;
-    tip.textContent=tr('拖框选择截图区域，Esc 取消');
-    document.querySelector('#actCopy').textContent=tr('复制');
-    document.querySelector('#actSave').textContent=tr('保存');
-    document.querySelector('#actCancel').textContent=tr('取消');
-    document.querySelector(copyDefault?'#actCopy':'#actSave').classList.add('primary');
-  } else {
-    tip.textContent=tr('拖框选择录制区域，Esc 取消');
-  }
+  const shot=purpose==='screenshot';
+  document.body.classList.toggle('shot',shot);
+  if(shot&&d.imageDataUrl) bg.src=d.imageDataUrl;
+  tip.textContent=tr(shot?'拖框选择截图区域，Esc 取消':'拖框选择录制区域，回车录全屏，Esc 取消');
+  I18N.applyI18n(lang);
+  $('#actStart').hidden=shot; $('#actCopy').hidden=$('#actSave').hidden=!shot;
+  $(!shot?'#actStart':copyDefault?'#actCopy':'#actSave').classList.add('primary');
 });
-function drawBox(x1,y1,x2,y2){
-  const x=Math.min(x1,x2),y=Math.min(y1,y2);
-  box.style.display='block';
-  box.style.left=x+'px';box.style.top=y+'px';
-  box.style.width=Math.abs(x2-x1)+'px';box.style.height=Math.abs(y2-y1)+'px';
-  const r=RecCore.normalizeRegion(x1,y1,x2,y2,bounds);
-  size.textContent=r?`${r.width} × ${r.height}`:tr('太小了');
-  size.style.display='block';
-  size.style.left=(x+8)+'px';size.style.top=Math.max(8,y-34)+'px';
-  return r;
+function draw(r){
+  box.style.display=size.style.display='block';
+  Object.assign(box.style,{left:r.x+'px',top:r.y+'px',width:r.width+'px',height:r.height+'px'});
+  size.textContent=r.width<16||r.height<16?tr('太小了'):`${r.width} × ${r.height}`;
+  size.style.left=r.x+'px'; size.style.top=(r.y>=40?r.y-36:r.y+10)+'px';
 }
-function showActions(r){
+function select(r){
+  selected=r;
+  document.body.classList.toggle('has',!!r);
+  if(!r){ box.style.display=size.style.display=actions.style.display='none'; return; }
+  draw(r);
+  tip.textContent=tr(purpose==='screenshot'?'拖动边框或圆点微调，回车确认，Esc 取消':'拖动边框或圆点微调，方向键移动，回车开始录制');
   actions.style.display='flex';
-  const aw=actions.offsetWidth||220, ah=actions.offsetHeight||44;
-  let ax=r.x+r.width-aw, ay=r.y+r.height+8;
-  if(ay+ah>bounds.height) ay=r.y-ah-8;
-  if(ay<4) ay=4;
-  ax=Math.max(4,Math.min(ax,bounds.width-aw-4));
-  actions.style.left=ax+'px';actions.style.top=ay+'px';
+  const aw=actions.offsetWidth, ah=actions.offsetHeight;
+  let ay=r.y+r.height+12;
+  if(ay+ah>bounds.height) ay=r.y+r.height-ah-12;
+  actions.style.left=Math.max(4,Math.min(r.x+r.width-aw,bounds.width-aw-4))+'px';
+  actions.style.top=Math.max(4,ay)+'px';
 }
+const rectOf=(a,b)=>({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y)});
+const dragged=(e)=>RecCore.adjustRegion(drag.rect,drag.handle,e.clientX-drag.x,e.clientY-drag.y,bounds);
 function finish(action){
-  if(purpose==='screenshot') window.api.overlayDone(action==='cancel'||!selected?null:{region:selected,action});
-  else window.api.overlayDone(action==='cancel'?null:selected);
+  if(action==='cancel') return window.api.overlayDone(null);
+  // 录制时没框选就回车 = 全屏
+  if(purpose==='record') return window.api.overlayDone(selected||{x:0,y:0,width:bounds.width,height:bounds.height});
+  if(selected) window.api.overlayDone({region:selected,action});
 }
 addEventListener('mousedown',(e)=>{
-  if(e.button!==0) return;
-  if(actions.contains(e.target)) return;
-  start={x:e.clientX,y:e.clientY}; dragging=true; selected=null;
+  if(e.button!==0||actions.contains(e.target)) return;
+  const handle=e.target.dataset.h||(e.target===box&&selected?'move':'new');
+  drag={handle,x:e.clientX,y:e.clientY,rect:selected};
   actions.style.display='none';
-  drawBox(start.x,start.y,e.clientX,e.clientY);
 });
 addEventListener('mousemove',(e)=>{
-  if(!dragging||!start)return;
-  drawBox(start.x,start.y,e.clientX,e.clientY);
+  if(!drag) return;
+  if(drag.handle!=='new') return draw(dragged(e));
+  document.body.classList.remove('has');
+  draw(rectOf(drag,{x:e.clientX,y:e.clientY}));
 });
 addEventListener('mouseup',(e)=>{
-  if(!dragging||!start)return;
-  dragging=false;
-  const r=RecCore.normalizeRegion(start.x,start.y,e.clientX,e.clientY,bounds);
-  start=null;
-  if(purpose==='screenshot'){
-    if(!r){ box.style.display='none'; size.style.display='none'; selected=null; return; }
-    selected=r; drawBox(r.x,r.y,r.x+r.width,r.y+r.height); showActions(r);
-  } else {
-    // 误点/框太小时留在遮罩里重新框，不直接退出
-    if(!r){ box.style.display='none'; size.style.display='none'; return; }
-    selected=r; finish('ok');
-  }
+  if(!drag) return;
+  // 新框太小（误点）就保留原来的选区
+  const r=drag.handle==='new' ? RecCore.normalizeRegion(drag.x,drag.y,e.clientX,e.clientY,bounds)||drag.rect : dragged(e);
+  drag=null;
+  select(r);
 });
 addEventListener('dblclick',(e)=>{
-  if(purpose==='screenshot'&&selected&&!actions.contains(e.target)) finish('copy');
+  if(selected&&!actions.contains(e.target)) finish('copy');
 });
-document.querySelector('#actCopy').onclick=()=>finish('copy');
-document.querySelector('#actSave').onclick=()=>finish('save');
-document.querySelector('#actCancel').onclick=()=>finish('cancel');
+$('#actStart').onclick=()=>finish('start');
+$('#actCopy').onclick=()=>finish('copy');
+$('#actSave').onclick=()=>finish('save');
+$('#actCancel').onclick=()=>finish('cancel');
 addEventListener('keydown',(e)=>{
-  if(e.key==='Escape') finish('cancel');
-  if(e.key==='Enter'&&purpose==='screenshot'&&selected) finish(copyDefault?'copy':'save');
+  if(e.key==='Escape') return finish('cancel');
+  if(e.key==='Enter'){ e.preventDefault(); return finish(copyDefault?'copy':'save'); }
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(d&&selected){ const k=e.shiftKey?10:1; select(RecCore.adjustRegion(selected,'move',d[0]*k,d[1]*k,bounds)); }
 });
 addEventListener('contextmenu',(e)=>{e.preventDefault();finish('cancel');});
 </script>

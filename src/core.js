@@ -81,6 +81,18 @@
     if (w < 16 || h < 16) return null;
     return { x, y, width: w, height: h };
   }
+  // 框选微调：handle 为 'move' 或 n/s/e/w 的组合（如 'nw'）
+  function adjustRegion(r, handle, dx, dy, bounds, min) {
+    const m = min || 16;
+    const clamp = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, v)));
+    if (handle === 'move') return { x: clamp(r.x + dx, 0, bounds.width - r.width), y: clamp(r.y + dy, 0, bounds.height - r.height), width: r.width, height: r.height };
+    let x1 = r.x, y1 = r.y, x2 = r.x + r.width, y2 = r.y + r.height;
+    if (handle.includes('w')) x1 = clamp(x1 + dx, 0, x2 - m);
+    if (handle.includes('e')) x2 = clamp(x2 + dx, x1 + m, bounds.width);
+    if (handle.includes('n')) y1 = clamp(y1 + dy, 0, y2 - m);
+    if (handle.includes('s')) y2 = clamp(y2 + dy, y1 + m, bounds.height);
+    return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+  }
   function outputSize(srcW, srcH, resolution, custom) {
     const even = (n) => Math.max(2, Math.floor(n / 2) * 2);
     if (resolution === 'custom' && custom) {
@@ -143,5 +155,5 @@
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
   }
-  return { DEFAULT_SETTINGS, SHORTCUT_KEYS, sanitizeSettings, isValidShortcut, acceleratorKey, normalizeRegion, outputSize, recordingFileName, sanitizeFileName, pickMimeType, videoBitrate, cropRect, formatElapsed, clampInt };
+  return { DEFAULT_SETTINGS, SHORTCUT_KEYS, sanitizeSettings, isValidShortcut, acceleratorKey, normalizeRegion, adjustRegion, outputSize, recordingFileName, sanitizeFileName, pickMimeType, videoBitrate, cropRect, formatElapsed, clampInt };
 });

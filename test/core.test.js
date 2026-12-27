@@ -79,3 +79,10 @@ console.log('v1.0.1 regression tests ok');
 // 快捷键按键名：Electron accelerator 格式
 eq(['KeyR', 'Digit1', 'F9', 'ArrowUp', 'Numpad3', 'Space', 'ShiftLeft'].map(core.acceleratorKey), ['R', '1', 'F9', 'Up', 'num3', 'Space', '']);
 console.log('accelerator tests ok');
+
+// 框选微调：移动不出屏，缩放不小于 16
+const B = { width: 800, height: 600 }, R = { x: 100, y: 100, width: 200, height: 100 };
+eq(core.adjustRegion(R, 'move', 9999, -9999, B), { x: 600, y: 0, width: 200, height: 100 });
+eq(core.adjustRegion(R, 'se', 50, 20, B), { x: 100, y: 100, width: 250, height: 120 });
+eq(core.adjustRegion(R, 'nw', 9999, 9999, B), { x: 284, y: 184, width: 16, height: 16 });
+console.log('adjust tests ok');

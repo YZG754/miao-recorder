@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   toolbarResize: (h) => ipcRenderer.send('toolbar-resize', h),
   toolbarHide: () => ipcRenderer.send('toolbar-hide'),
   openSettings: () => ipcRenderer.send('open-settings'),
-  recStarted: () => ipcRenderer.send('rec-started'),
+  recStarted: (warnings) => ipcRenderer.send('rec-started', warnings || []),
   recPaused: (p) => ipcRenderer.send('rec-paused', p),
   recStopped: (file) => ipcRenderer.send('rec-stopped', file),
   recError: (msg) => ipcRenderer.send('rec-error', msg),

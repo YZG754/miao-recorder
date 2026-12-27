@@ -75,8 +75,10 @@ $('#micBtn').onclick = async () => {
   await window.api.setSettings({ microphone: settings.microphone });
 };
 $('#settingsBtn').onclick = () => window.api.openSettings();
+$('#closeBtn').onclick = () => window.api.toolbarHide();
 
 async function start() {
+  try {
   if (mode === 'region') {
     const picked = await window.api.pickRegion();
     if (!picked) return; // Esc 取消，工具条已隐藏，快捷键再唤起
@@ -89,6 +91,11 @@ async function start() {
     return;
   }
   window.api.startRecording({ mode: 'fullscreen' });
+  } catch (e) {
+    $('#pickerHint').textContent = '开始失败：' + (e && e.message ? e.message : e);
+    $('#picker').classList.add('open');
+    window.api.toolbarResize(160);
+  }
 }
 $('#startBtn').onclick = start;
 document.addEventListener('keydown', (e) => {

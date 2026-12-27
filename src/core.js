@@ -10,7 +10,7 @@
     systemVolume: 100, micVolume: 100, noiseSuppression: true, audioPreset: 'custom',
     showCursor: true, clickHighlight: false, highlightColor: '#57b894', highlightSize: 28,
     saveDir: '', fileNameTemplate: '喵喵录屏_{datetime}', format: 'auto',
-    countdownSec: 0, autoOpenFolder: false, copyPathAfterSave: false, showDoneDialog: true,
+    countdownSec: 0, autoOpenFolder: false, copyPathAfterSave: false, showDoneDialog: true, screenshotCopyToClipboard: true,
     bitrateMode: 'auto', autoStart: true,
     hideDesktopIcons: false, autoStopMinutes: 0, autoStopMB: 0, segmentMinutes: 0, pauseCountsInTimer: false,
     theme: 'system', language: 'auto', showTrayIcon: true, taskbarFlash: false,
@@ -44,7 +44,7 @@
     if (!['custom', 'systemOnly', 'micOnly', 'both', 'none'].includes(s.audioPreset)) s.audioPreset = 'custom';
     if (!['system', 'light', 'dark'].includes(s.theme)) s.theme = 'system';
     if (!['auto', 'zh-CN', 'en-US'].includes(s.language)) s.language = 'auto';
-    for (const k of ['keepAspect','systemAudio','microphone','noiseSuppression','showCursor','clickHighlight','autoOpenFolder','copyPathAfterSave','showDoneDialog','autoStart','hideDesktopIcons','pauseCountsInTimer','showTrayIcon','taskbarFlash']) s[k] = !!s[k];
+    for (const k of ['keepAspect','systemAudio','microphone','noiseSuppression','showCursor','clickHighlight','autoOpenFolder','copyPathAfterSave','showDoneDialog','screenshotCopyToClipboard','autoStart','hideDesktopIcons','pauseCountsInTimer','showTrayIcon','taskbarFlash']) s[k] = !!s[k];
     for (const k of ['saveDir','fileNameTemplate','micDeviceId','displayId']) if (typeof s[k] !== 'string') s[k] = DEFAULT_SETTINGS[k];
     if (!s.fileNameTemplate.trim()) s.fileNameTemplate = DEFAULT_SETTINGS.fileNameTemplate;
     for (const k of SHORTCUT_KEYS) if (!isValidShortcut(s[k])) s[k] = DEFAULT_SETTINGS[k];
@@ -99,9 +99,13 @@
       .replace(/\{seq\}/g, String(seq || 1).padStart(3, '0'));
     return sanitizeFileName(base) + '.' + ext;
   }
-  function pickMimeType(isSupported, format) {
-    const mp4 = ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'];
-    const webm = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  function pickMimeType(isSupported, format, hasAudio) {
+    const mp4 = hasAudio === false
+      ? ['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4']
+      : ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4'];
+    const webm = hasAudio === false
+      ? ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']
+      : ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
     const candidates = format === 'webm' ? [...webm, ...mp4] : [...mp4, ...webm];
     for (const c of candidates) {
       try { if (isSupported(c)) return { mimeType: c, ext: c.startsWith('video/mp4') ? 'mp4' : 'webm' }; } catch (e) {}
@@ -117,10 +121,18 @@
     if (mode === 'low') base = Math.round(base * 0.4);
     return base;
   }
+  function cropRect(region, scaleFactor, imgW, imgH) {
+    const sf = Number(scaleFactor) > 0 ? Number(scaleFactor) : 1;
+    let x = Math.round(region.x * sf), y = Math.round(region.y * sf);
+    let w = Math.round(region.width * sf), h = Math.round(region.height * sf);
+    x = Math.max(0, Math.min(x, imgW - 1)); y = Math.max(0, Math.min(y, imgH - 1));
+    w = Math.max(1, Math.min(w, imgW - x)); h = Math.max(1, Math.min(h, imgH - y));
+    return { x, y, width: w, height: h };
+  }
   function formatElapsed(ms) {
     const s = Math.floor(ms / 1000);
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
   }
-  return { DEFAULT_SETTINGS, SHORTCUT_KEYS, sanitizeSettings, isValidShortcut, normalizeRegion, outputSize, recordingFileName, sanitizeFileName, pickMimeType, videoBitrate, formatElapsed, clampInt };
+  return { DEFAULT_SETTINGS, SHORTCUT_KEYS, sanitizeSettings, isValidShortcut, normalizeRegion, outputSize, recordingFileName, sanitizeFileName, pickMimeType, videoBitrate, cropRect, formatElapsed, clampInt };
 });

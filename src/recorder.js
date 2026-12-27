@@ -1,5 +1,5 @@
 // 隐藏录制引擎窗口：采集画面+声音，MediaRecorder 直出 MP4（不支持则 webm）。
-let recorder = null, chunks = [], streams = [], rafId = 0, audioCtx = null;
+let recorder = null, chunks = [], streams = [], rafId = 0, drawTimer = null, audioCtx = null;
 let currentExt = 'webm', cursorPoint = null, drawState = null, pausedFlag = false;
 let combinedStream = null, segmentTimer = null, guardTimer = null, finalStop = true, pendingSegment = false, recSettings = null, startedAtMs = 0, totalBytes = 0;
 const warnings = [];
@@ -11,15 +11,28 @@ function stopAllTracks() {
   streams = [];
   if (rafId) cancelAnimationFrame(rafId);
   rafId = 0;
+  if (drawTimer) clearInterval(drawTimer);
+  drawTimer = null;
   if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
 }
 
 async function captureSource(sourceId, fps, withSystemAudio, showCursor) {
-  const constraints = {
+  const base = {
     audio: withSystemAudio ? { mandatory: { chromeMediaSource: 'desktop' } } : false,
-    video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId, maxFrameRate: fps }, cursor: showCursor ? 'always' : 'never' },
+    video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: sourceId, maxFrameRate: fps } },
   };
-  return navigator.mediaDevices.getUserMedia(constraints);
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: base.audio,
+      video: Object.assign({}, base.video, { cursor: showCursor ? 'always' : 'never' }),
+    });
+  } catch (e) {
+    // 个别环境不认 cursor 约束，去掉重试一次；仍失败把原始错误抛出去
+    if (e && (e.name === 'OverconstrainedError' || e.name === 'TypeError')) {
+      return navigator.mediaDevices.getUserMedia(base);
+    }
+    throw e;
+  }
 }
 
 async function start(config) {
@@ -96,9 +109,10 @@ async function start(config) {
           ctx.stroke();
         }
       }
-      rafId = requestAnimationFrame(draw);
     };
     draw();
+    // 录制窗口是隐藏的，rAF 会被节流/暂停，用定时器驱动绘制
+    drawTimer = setInterval(draw, Math.max(8, Math.round(1000 / (settings.fps || 30))));
     const canvasStream = canvas.captureStream(settings.fps);
     streams.push(canvasStream);
 
@@ -126,7 +140,7 @@ async function start(config) {
 
     combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
     recSettings = settings;
-    const picked = RecCore.pickMimeType((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t), settings.format);
+    const picked = RecCore.pickMimeType((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t), settings.format, audioTracks.length > 0);
     currentExt = picked.ext;
     finalStop = true; pendingSegment = false; totalBytes = 0; startedAtMs = Date.now();
     const startSegment = () => {
@@ -166,13 +180,13 @@ async function start(config) {
       }, 1000);
     }
     pausedFlag = false;
-    recorder.start(1000);
-    window.api.recStarted();
-    if (warnings.length) console.warn(warnings.join('；'));
+    // 注意：startSegment() 里已经 start 过，这里不能再 start，
+    // 二次 start 会抛 InvalidStateError 把整次录制打掉（v1.0.0「开始没用」根源）。
+    window.api.recStarted(warnings.slice());
   } catch (e) {
     drawState = null;
     stopAllTracks();
-    window.api.recError(e.message || String(e));
+    window.api.recError((e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)));
   }
 }
 

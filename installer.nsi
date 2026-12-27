@@ -8,7 +8,7 @@ Unicode True
   !define APP_DIR "release\win-unpacked"
 !endif
 !ifndef OUT_FILE
-  !define OUT_FILE "release\MiaoRecorder-Setup-1.0.0.exe"
+  !define OUT_FILE "release\MiaoRecorder-Setup-1.0.1.exe"
 !endif
 
 Name "喵喵录屏"
@@ -17,7 +17,7 @@ InstallDir "$LOCALAPPDATA\Programs\MiaoRecorder"
 InstallDirRegKey HKCU "Software\MiaoRecorder" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-BrandingText "喵喵录屏 1.0.0"
+BrandingText "喵喵录屏 1.0.1"
 
 !define MUI_ICON "build\icon.ico"
 !define MUI_UNICON "build\icon.ico"
@@ -69,11 +69,11 @@ Section "安装" SecMain
   WriteRegStr HKCU "Software\MiaoRecorder" "InstallDir" "$INSTDIR"
   ; 开机自启（默认开，应用设置/托盘菜单可关；应用启动时也会按设置同步此项）
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "MiaoRecorder" '"$INSTDIR\MiaoRecorder.exe" --tray'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "DisplayName" "喵喵录屏 1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "DisplayName" "喵喵录屏 1.0.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "DisplayIcon" '"$INSTDIR\miaorecorder.ico",0'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "Publisher" "YZG754"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "DisplayVersion" "1.0.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\MiaoRecorder" "InstallLocation" "$INSTDIR"
 SectionEnd
 

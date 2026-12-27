@@ -27,7 +27,7 @@
 
 ## 安装
 
-运行 `MiaoRecorder-Setup-1.0.0.exe`：可自定义路径、桌面/开始菜单快捷方式、覆盖升级保留设置、卸载清理开机自启项（设置保留在 `%APPDATA%\miao-recorder`，重装不丢）。
+运行 `MiaoRecorder-Setup-1.0.1.exe`：可自定义路径、桌面/开始菜单快捷方式、覆盖升级保留设置、卸载清理开机自启项（设置保留在 `%APPDATA%\miao-recorder`，重装不丢）。
 
 安装包未做代码签名，Windows SmartScreen 可能拦截：点「更多信息 → 仍要运行」。
 

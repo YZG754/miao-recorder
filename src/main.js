@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, screen, globalShortcut, dialog, shell, nativeImage, nativeTheme, clipboard } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, screen, globalShortcut, dialog, shell, nativeImage, nativeTheme, clipboard, ClipboardItem } = require('electron');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -28,6 +28,17 @@ function saveSettings() {
 }
 function defaultSaveDir() { return settings.saveDir || path.join(app.getPath('videos'), APP_NAME); }
 function iconPath(name) { return path.join(__dirname, 'assets', name); }
+// Electron 45 起 clipboard 换 W3C 新 API：writeImage 已移除，
+// 复制图片要用 clipboard.write([new ClipboardItem({'image/png': Blob})])，writeText 返回 Promise。
+async function copyImageToClipboard(pngBuffer) {
+  await clipboard.write([new ClipboardItem({ 'image/png': new Blob([pngBuffer], { type: 'image/png' }) })]);
+}
+function copyTextToClipboard(text) {
+  try { const r = clipboard.writeText(text); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+}
+function notify(title, body) {
+  try { if (tray && tray.displayBalloon) { tray.displayBalloon({ title, content: body || '' }); return; } } catch (e) {}
+}
 function applyAutoStart() {
   if (!app.isPackaged) return;
   try {
@@ -43,7 +54,10 @@ function baseOpts(extra) {
 }
 function createRecorderWindow() {
   if (recorderWin && !recorderWin.isDestroyed()) return recorderWin;
-  recorderWin = new BrowserWindow(baseOpts({ show: false, width: 320, height: 240 }));
+  recorderWin = new BrowserWindow(baseOpts({
+    show: false, width: 320, height: 240,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+  }));
   recorderWin.loadFile(path.join(__dirname, 'recorder.html'));
   recorderWin.on('closed', () => { recorderWin = null; });
   return recorderWin;
@@ -60,10 +74,14 @@ function showToolbar() {
   toolbarWin.setAlwaysOnTop(true, 'screen-saver');
   try { toolbarWin.setContentProtection(true); } catch (e) {}
   toolbarWin.loadFile(path.join(__dirname, 'toolbar.html'));
-  toolbarWin.on('blur', () => { if (toolbarWin && !toolbarWin.isDestroyed() && !toolbarWin.__pinned) toolbarWin.hide(); });
+  // 不做失焦自动关闭：只能点右上角 ×、按 Esc、或再按一遍唤起快捷键关闭（用户要求）
   toolbarWin.on('closed', () => { toolbarWin = null; });
 }
 function hideToolbar() { if (toolbarWin && !toolbarWin.isDestroyed()) toolbarWin.hide(); }
+function toggleToolbar() {
+  if (toolbarWin && !toolbarWin.isDestroyed() && toolbarWin.isVisible()) { hideToolbar(); return; }
+  showToolbar();
+}
 function showSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) { settingsWin.show(); settingsWin.focus(); return; }
   settingsWin = new BrowserWindow(baseOpts({
@@ -105,7 +123,7 @@ function updateTray() {
     { label: recording ? '停止录制' : '开始录制', click: () => (recording ? stopRecording() : showToolbar()) },
     { label: T('录制设置'), click: () => showSettings() },
     { label: T('打开录像文件夹'), click: () => { try { shell.openPath(ensureSaveDir()); } catch(e) { dialog.showMessageBox({type:'error',title:APP_NAME,message:T('录像文件夹不可用'),detail:e.message,buttons:[T('知道了')]}); } } },
-    { label: T('截图一张'), click: () => takeScreenshot() },
+    { label: T('区域截图'), click: () => takeScreenshot() },
     { type: 'separator' },
     { label: T('开机自启'), type: 'checkbox', checked: !!settings.autoStart, click: (item) => {
         settings.autoStart = item.checked; saveSettings(); applyAutoStart(); updateTray();
@@ -117,7 +135,7 @@ function updateTray() {
 }
 function createTray() {
   tray = new Tray(trayImage(false));
-  tray.on('click', () => (recording ? createControlWindow() : showToolbar()));
+  tray.on('click', () => (recording ? createControlWindow() : toggleToolbar()));
   updateTray();
 }
 function startTicking() {
@@ -136,7 +154,7 @@ function stopRecording() {
 function registerShortcut() {
   globalShortcut.unregisterAll();
   const actions = {
-    shortcut: () => (recording ? stopRecording() : showToolbar()),
+    shortcut: () => (recording ? stopRecording() : toggleToolbar()),
     pauseShortcut: () => { if (recording && recorderWin && !recorderWin.isDestroyed()) recorderWin.webContents.send('request-pause', {}); },
     screenshotShortcut: () => takeScreenshot(),
     regionShortcut: async () => { if (!recording) { const picked = await pickRegion(); if (picked) startWithCountdown({ mode: 'region', regionPick: picked }); } },
@@ -168,29 +186,57 @@ function ensureSaveDir() {
   return dir;
 }
 async function takeScreenshot() {
+  // 区域截图（QQ/微信式）：先冻住当前画面，再全屏遮罩拖框，松手出小工具条选复制/保存/取消
   try {
-    const dir = ensureSaveDir();
+    hideToolbar();
+    await new Promise((r) => setTimeout(r, 160)); // 等工具条藏好再截
     const disp = settings.displayId ? screen.getAllDisplays().find(d=>String(d.id)===String(settings.displayId)) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const target = disp || screen.getPrimaryDisplay();
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(target.bounds.width*target.scaleFactor), height: Math.round(target.bounds.height*target.scaleFactor) } });
     const src = sources.find(x=>String(x.display_id)===String(target.id)) || sources[0];
-    if (!src || src.thumbnail.isEmpty()) throw new Error('截图采集为空');
-    const file = path.join(dir, core.recordingFileName(new Date(), 'png', '喵喵截图_{datetime}'));
-    fs.writeFileSync(file, src.thumbnail.toPNG());
-    clipboard.writeImage(src.thumbnail);
-    if (settings.copyPathAfterSave) clipboard.writeText(file);
-    dialog.showMessageBox({ type:'info', title:APP_NAME, message:T('截图已保存（图片已复制到剪贴板）'), detail:file, buttons:[T('打开文件夹'),T('关闭')] }).then(({response})=>{ if(response===0) shell.showItemInFolder(file); });
+    if (!src || src.thumbnail.isEmpty()) throw new Error(T('截图采集为空'));
+    const full = src.thumbnail;
+    const picked = await pickRegion({ purpose: 'screenshot', display: target, imageDataUrl: full.toDataURL() });
+    if (!picked || !picked.region || picked.action === 'cancel') return; // Esc/右键/取消
+    const size = full.getSize();
+    const rect = core.cropRect(picked.region, target.scaleFactor, size.width, size.height);
+    const cropped = full.crop(rect);
+    if (cropped.isEmpty()) throw new Error(T('截图采集为空'));
+    const png = cropped.toPNG();
+    if (picked.action === 'save') {
+      const dir = ensureSaveDir();
+      let file = path.join(dir, core.recordingFileName(new Date(), 'png', '喵喵截图_{datetime}'));
+      let n = 1;
+      while (fs.existsSync(file)) file = file.replace(/(\.\w+)$/, ` (${n++})$1`);
+      fs.writeFileSync(file, png);
+      if (settings.screenshotCopyToClipboard) await copyImageToClipboard(png);
+      if (settings.copyPathAfterSave) copyTextToClipboard(file);
+      notify(APP_NAME, T(settings.screenshotCopyToClipboard ? '截图已保存并复制到剪贴板' : '截图已保存') + '\n' + file);
+    } else {
+      await copyImageToClipboard(png);
+      notify(APP_NAME, T('截图已复制到剪贴板'));
+    }
   } catch (e) {
-    dialog.showMessageBox({ type:'error', title:APP_NAME, message:T('截图失败'), detail:e.message, buttons:[T('知道了')] });
+    dialog.showMessageBox({ type:'error', title:APP_NAME, message:T('截图失败'), detail:(e && e.message) || String(e), buttons:[T('知道了')] });
   }
 }
-let countdownWin = null;
+let countdownWin = null, startWatchdog = null;
 function startWithCountdown(config) {
   hideToolbar();
   const sec = settings.countdownSec || 0;
   const begin = () => {
     const w = createRecorderWindow();
-    const send = () => w.webContents.send('do-start', Object.assign({}, config, { settings }));
+    const send = () => {
+      w.webContents.send('do-start', Object.assign({}, config, { settings }));
+      // 看门狗：15 秒没收到 rec-started/rec-error 就明确报错，不静默没反应
+      if (startWatchdog) clearTimeout(startWatchdog);
+      startWatchdog = setTimeout(() => {
+        if (!recording) {
+          dialog.showMessageBox({ type: 'error', title: APP_NAME, message: T('录制没能开始'), detail: T('录制启动超时，采集没响应'), buttons: [T('知道了')] });
+          showToolbar();
+        }
+      }, 15000);
+    };
     if (w.webContents.isLoading()) w.webContents.once('did-finish-load', send); else send();
   };
   if (!sec) { begin(); return; }
@@ -218,20 +264,28 @@ function applyThemeAndTray() {
   if (!settings.showTrayIcon && tray) { tray.destroy(); tray = null; }
   updateTray();
 }
-function pickRegion() {
+function pickRegion(opts) {
+  const purpose = (opts && opts.purpose) || 'record';
   return new Promise((resolve) => {
     if (overlayWin && !overlayWin.isDestroyed()) { resolve(null); return; }
     regionResolve = resolve;
-    const disp = (settings.displayId && screen.getAllDisplays().find(d=>String(d.id)===String(settings.displayId))) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const disp = (opts && opts.display) || (settings.displayId && screen.getAllDisplays().find(d=>String(d.id)===String(settings.displayId))) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     overlayWin = new BrowserWindow(baseOpts({
       x: disp.bounds.x, y: disp.bounds.y, width: disp.bounds.width, height: disp.bounds.height,
-      frame: false, transparent: true, alwaysOnTop: true, resizable: false, movable: false,
+      frame: false, transparent: purpose !== 'screenshot', alwaysOnTop: true, resizable: false, movable: false,
       skipTaskbar: true, hasShadow: false, fullscreenable: false,
+      backgroundColor: purpose === 'screenshot' ? '#000000' : undefined,
     }));
     overlayWin.setAlwaysOnTop(true, 'screen-saver');
     overlayWin.loadFile(path.join(__dirname, 'overlay.html'));
     overlayWin.webContents.once('did-finish-load', () => {
-      overlayWin.webContents.send('overlay-init', { width: disp.bounds.width, height: disp.bounds.height });
+      if (overlayWin && !overlayWin.isDestroyed()) {
+        overlayWin.webContents.send('overlay-init', {
+          width: disp.bounds.width, height: disp.bounds.height, purpose,
+          imageDataUrl: (opts && opts.imageDataUrl) || '',
+          copyDefault: !!settings.screenshotCopyToClipboard, lang: lang(),
+        });
+      }
     });
     overlayWin.on('closed', () => {
       overlayWin = null;
@@ -275,10 +329,10 @@ ipcMain.handle('pick-region', async () => {
   if (!picked) return null;
   return { displayId: String(disp.id), bounds: disp.bounds, scaleFactor: disp.scaleFactor, region: picked };
 });
-ipcMain.on('overlay-done', (_e, region) => {
+ipcMain.on('overlay-done', (_e, payload) => {
   const r = regionResolve; regionResolve = null;
   if (overlayWin && !overlayWin.isDestroyed()) overlayWin.close();
-  if (r) r(region || null);
+  if (r) r(payload || null);
 });
 ipcMain.handle('choose-save-dir', async () => {
   const res = await dialog.showOpenDialog(settingsWin, { properties: ['openDirectory', 'createDirectory'], defaultPath: defaultSaveDir() });
@@ -303,7 +357,9 @@ ipcMain.on('toolbar-resize', (_e, height) => {
 });
 ipcMain.on('toolbar-hide', () => hideToolbar());
 ipcMain.on('open-settings', () => { hideToolbar(); showSettings(); });
-ipcMain.on('rec-started', () => {
+ipcMain.on('rec-started', (_e, warnings) => {
+  if (startWatchdog) { clearTimeout(startWatchdog); startWatchdog = null; }
+  if (warnings && warnings.length) notify(APP_NAME, warnings.join('；'));
   recording = true; paused = false; recordStartedAt = Date.now(); pausedTotal = 0;
   hideToolbar(); createControlWindow(); startTicking(); updateTray();
   if (settings.hideDesktopIcons) setDesktopIcons(true);
@@ -319,6 +375,7 @@ ipcMain.on('rec-paused', (_e, isPaused) => {
   updateTray();
 });
 ipcMain.on('rec-error', async (_e, message) => {
+  if (startWatchdog) { clearTimeout(startWatchdog); startWatchdog = null; }
   recording = false; paused = false; stopTicking(); updateTray(); if (iconsHidden) setDesktopIcons(false);
   if (controlWin && !controlWin.isDestroyed()) controlWin.close();
   await dialog.showMessageBox({ type: 'error', title: APP_NAME, message: T('录制没能开始'), detail: String(message || '未知错误'), buttons: [T('知道了')] });
@@ -330,7 +387,7 @@ ipcMain.on('rec-stopped', async (_e, filePath) => {
   if (controlWin && !controlWin.isDestroyed()) controlWin.close();
   updateTray();
   if (filePath) {
-    if (settings.copyPathAfterSave) clipboard.writeText(filePath);
+    if (settings.copyPathAfterSave) copyTextToClipboard(filePath);
     if (settings.autoOpenFolder) { shell.showItemInFolder(filePath); return; }
     if (!settings.showDoneDialog) return;
     const { response } = await dialog.showMessageBox({

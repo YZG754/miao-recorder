@@ -57,3 +57,21 @@ eq(core.recordingFileName(new Date(), 'mp4', 'a/b:c'), 'a_b_c.mp4');
 eq(core.pickMimeType(() => true, 'webm').ext, 'webm');
 eq(core.sanitizeSettings({ highlightColor: 'red' }).highlightColor, '#57b894');
 console.log('extended tests ok');
+
+// v1.0.1 修复回归
+eq(core.cropRect({x:100,y:50,width:200,height:100}, 1.5, 2880, 1620), {x:150,y:75,width:300,height:150});
+eq(core.cropRect({x:1900,y:1000,width:200,height:200}, 1, 1920, 1080), {x:1900,y:1000,width:20,height:80});
+eq(core.cropRect({x:0,y:0,width:100,height:100}, 0, 800, 600), {x:0,y:0,width:100,height:100});
+eq(core.sanitizeSettings(null).screenshotCopyToClipboard, true);
+eq(core.sanitizeSettings({screenshotCopyToClipboard:false}).screenshotCopyToClipboard, false);
+const noAudioMime = core.pickMimeType(() => true, 'auto', false);
+eq(noAudioMime.mimeType.includes('mp4a'), false);
+const fs = require('fs');
+const recorderSrc = fs.readFileSync(__dirname + '/../src/recorder.js', 'utf8');
+eq((recorderSrc.match(/recorder\.start\(/g) || []).length, 1); // 二次 start 是 v1.0.0 开始没用根源
+const mainSrc = fs.readFileSync(__dirname + '/../src/main.js', 'utf8');
+eq(mainSrc.includes('clipboard.writeImage('), false); // Electron 45 已移除
+eq(mainSrc.includes("on('blur'"), false); // 工具条不失焦关闭
+eq(mainSrc.includes('toggleToolbar'), true);
+eq(mainSrc.includes('ClipboardItem'), true);
+console.log('v1.0.1 regression tests ok');

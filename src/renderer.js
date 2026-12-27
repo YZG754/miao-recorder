@@ -33,7 +33,7 @@ function render() {
   $('#fileNameTemplate').value = settings.fileNameTemplate;
   $('#theme').value = settings.theme;
   $('#language').value = settings.language;
-  for (const id of ['keepAspect','showCursor','clickHighlight','hideDesktopIcons','pauseCountsInTimer','systemAudio','microphone','noiseSuppression','showDoneDialog','autoOpenFolder','copyPathAfterSave','autoStart','showTrayIcon','taskbarFlash']) {
+  for (const id of ['keepAspect','showCursor','clickHighlight','hideDesktopIcons','pauseCountsInTimer','systemAudio','microphone','noiseSuppression','showDoneDialog','autoOpenFolder','copyPathAfterSave','screenshotCopyToClipboard','autoStart','showTrayIcon','taskbarFlash']) {
     $('#' + id).checked = !!settings[id];
   }
   $$('.sc').forEach((b) => { b.textContent = settings[b.dataset.key].replace('Control', 'Ctrl'); });
@@ -90,7 +90,7 @@ $('#audioPreset').onchange = (e) => {
   const map = { systemOnly: { systemAudio: true, microphone: false }, micOnly: { systemAudio: false, microphone: true }, both: { systemAudio: true, microphone: true }, none: { systemAudio: false, microphone: false } };
   patch(Object.assign({ audioPreset: v }, map[v] || {}));
 };
-for (const id of ['keepAspect','showCursor','clickHighlight','hideDesktopIcons','pauseCountsInTimer','systemAudio','microphone','noiseSuppression','showDoneDialog','autoOpenFolder','copyPathAfterSave','autoStart','showTrayIcon','taskbarFlash']) {
+for (const id of ['keepAspect','showCursor','clickHighlight','hideDesktopIcons','pauseCountsInTimer','systemAudio','microphone','noiseSuppression','showDoneDialog','autoOpenFolder','copyPathAfterSave','screenshotCopyToClipboard','autoStart','showTrayIcon','taskbarFlash']) {
   $('#' + id).addEventListener('change', (e) => patch({ [id]: e.target.checked, ...(id === 'systemAudio' || id === 'microphone' ? { audioPreset: 'custom' } : {}) }));
 }
 $$('#fpsSeg button').forEach((b) => b.onclick = () => { $('#fpsMsg').textContent = '自定义 5–120，点档位快速选。'; patch({ fps: Number(b.dataset.fps) }); });

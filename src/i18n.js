@@ -59,6 +59,13 @@
     '麦克风检测失败：': 'Mic detection failed: ', '，检查权限。': ', check permissions.',
     '麦克风没录上（': 'Microphone not recorded (', '），检查麦克风权限/设备': '), check mic permission/device',
     '已设为': 'Set to', '已设为：': 'Set to: ',
+    '区域截图': 'Region screenshot', '截图后复制到剪贴板': 'Copy screenshot to clipboard',
+    '复制': 'Copy', '保存': 'Save', '取消': 'Cancel', '关闭工具条': 'Close toolbar',
+    '拖框选择截图区域，Esc 取消': 'Drag to select screenshot area, Esc to cancel',
+    '截图已复制到剪贴板': 'Screenshot copied to clipboard', '截图已保存': 'Screenshot saved',
+    '截图已保存并复制到剪贴板': 'Screenshot saved and copied to clipboard',
+    '录制启动超时，采集没响应': 'Recording start timed out, capture did not respond',
+    '开始失败：': 'Start failed: ',
   };
   function resolveLang(setting, systemLocale) {
     if (setting === 'zh-CN' || setting === 'en-US') return setting;

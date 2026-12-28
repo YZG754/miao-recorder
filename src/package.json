@@ -7,11 +7,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bilibili-YZG/miao-recorder.git"
+    "url": "https://github.com/YZG754/miao-recorder.git"
   },
-  "homepage": "https://github.com/bilibili-YZG/miao-recorder",
+  "homepage": "https://github.com/YZG754/miao-recorder",
   "bugs": {
-    "url": "https://github.com/bilibili-YZG/miao-recorder/issues"
+    "url": "https://github.com/YZG754/miao-recorder/issues"
   },
   "keywords": [
     "screen-recorder",
